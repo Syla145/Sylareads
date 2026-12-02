@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest';
+import { migrate } from '../store/persistence';
+import {
+  answerArea,
+  applyNoteImport,
+  AREA_BY_CODE,
+  AREA_CODES,
+  AREA_COURSE_ID,
+  AREA_LESSONS,
+  buildAreaLesson,
+  buildAreaPractice,
+  checkCode,
+  checkPlace,
+  codeLetters,
+  codesOfPlace,
+  exportNotesCsv,
+  parseNoteImport,
+  placeForms,
+  startAreaSession,
+  summarizeImport,
+} from './areaCodes';
+import { noteOf } from './notes';
+import { emptyRoot } from './progress';
+import { seededRng } from './taskFactory';
+
+const ac = (code: string) => AREA_BY_CODE.get(code)!;
+
+describe('Vorwahlen: Inhalt', () => {
+  it('has every code once, three digits, no toll-free or N11 codes', () => {
+    const codes = AREA_CODES.map((a) => a.code);
+    expect(new Set(codes).size).toBe(codes.length);
+    expect(codes.length).toBeGreaterThan(450);
+    for (const c of codes) {
+      expect(c).toMatch(/^[2-9]\d\d$/);
+      expect(c.slice(1)).not.toBe('11');
+      expect(['800', '833', '844', '855', '866', '877', '888']).not.toContain(c);
+    }
+  });
+
+  it('lessons cover every code once, in order, about ten each', () => {
+    const ids = AREA_LESSONS.flatMap((l) => l.ids);
+    expect(ids).toEqual(AREA_CODES.map((a) => a.id));
+    for (const l of AREA_LESSONS) expect(l.ids.length).toBeGreaterThanOrEqual(5);
+    expect(AREA_LESSONS[0].from).toBe('201');
+  });
+
+  it('no accepted answer names two places', () => {
+    const seen = new Map<string, string>();
+    for (const place of new Set(AREA_CODES.map((a) => a.place))) {
+      for (const f of placeForms(place)) {
+        expect(seen.get(f) ?? place, `"${f}"`).toBe(place);
+        seen.set(f, place);
+      }
+    }
+  });
+
+  it('digit letters: 0 = O, 1 = A … 9 = N', () => {
+    expect(codeLetters('201')).toBe('BOA');
+    expect(codeLetters('789')).toBe('GHN');
+    expect(codeLetters('456')).toBe('DES');
+  });
+});
+
+describe('Vorwahlen: Antworten', () => {
+  it('the place as written, with the state spelled out, or without the state where the city is unique', () => {
+    for (const a of ['Los Angeles, CA', 'los angeles ca', 'Los Angeles, California', 'Los Angeles']) expect(checkPlace(ac('213'), a).verdict).toBe('right');
+    expect(checkPlace(ac('636'), 'OFallon MO').verdict).toBe('right');
+    expect(checkPlace(ac('784'), 'Saint Vincent and the Grenadines').verdict).toBe('right');
+    expect(checkPlace(ac('902'), 'Nova Scotia').verdict).toBe('right');
+    expect(checkPlace(ac('202'), 'Washington DC').verdict).toBe('right');
+    expect(checkPlace(ac('907'), 'AK').verdict).toBe('right');
+  });
+
+  it('a city name used in several states asks for the state instead of counting as wrong', () => {
+    expect(checkPlace(ac('503'), 'Portland')).toEqual({ verdict: 'ambiguous', city: 'Portland' });
+    expect(checkPlace(ac('503'), 'Portland OR').verdict).toBe('right');
+    expect(checkPlace(ac('503'), 'Portland, ME').verdict).toBe('wrong');
+  });
+
+  it('a wrong place says what it is instead; a typo stays a mistake', () => {
+    const r = checkPlace(ac('213'), 'Chicago');
+    expect(r.verdict).toBe('wrong');
+    expect(r.verdict === 'wrong' && r.other?.place).toBe('Chicago, IL');
+    expect(checkPlace(ac('213'), 'Los Angelas').verdict).toBe('wrong');
+  });
+
+  it('every code of a place counts (overlays)', () => {
+    expect(codesOfPlace('Los Angeles, CA').length).toBeGreaterThan(3);
+    for (const c of codesOfPlace('Los Angeles, CA')) expect(checkCode(ac('213'), c).verdict).toBe('right');
+    expect(checkCode(ac('601'), '471').verdict).toBe('right');
+    const w = checkCode(ac('213'), '312');
+    expect(w.verdict === 'wrong' && w.other?.place).toBe('Chicago, IL');
+  });
+});
+
+describe('Vorwahlen: Sitzung', () => {
+  it('a lesson introduces new codes and asks both directions', () => {
+    const tasks = buildAreaLesson(AREA_LESSONS[0], {}, seededRng(1));
+    expect(tasks.filter((t) => t.kind === 'intro')).toHaveLength(AREA_LESSONS[0].ids.length);
+    expect(tasks.some((t) => t.kind === 'toCode')).toBe(true);
+  });
+
+  it('ambiguous answers are not graded; wrong ones come back once', () => {
+    const id = 'ac:503';
+    let s = startAreaSession([
+      { key: 'a', kind: 'toPlace', itemId: id },
+      { key: 'b', kind: 'toCode', itemId: 'ac:201' },
+    ]);
+    s = answerArea(s, 'Portland');
+    expect(s.phase).toBe('answer');
+    expect(s.ambiguous).toBe('Portland');
+    s = answerArea(s, 'Portland, ME');
+    expect(s.phase).toBe('feedback');
+    expect(s.answers[0].result).toBe('W');
+    expect(s.tasks.filter((t) => t.itemId === id)).toHaveLength(2);
+  });
+
+  it('practice takes due codes first', () => {
+    const root = applyNoteImport(emptyRoot('de', 1), parseNoteImport('201;;x\n202;;x'), Date.UTC(2026, 11, 2));
+    const items = root.courses[AREA_COURSE_ID].items;
+    const tasks = buildAreaPractice(items, 4, seededRng(2), '2026-12-02');
+    expect(new Set(tasks.map((t) => t.itemId))).toEqual(new Set(['ac:201', 'ac:202']));
+  });
+});
+
+describe('Vorwahlen: Import der Merksprüche', () => {
+  const csv = '\uFEFFVorwahl;Merkspruch;bekannt\r\n201\u00a0;"Boah; was ist denn bitte in Jersey";x\r\n202;Barack OBama;x\r\n501;End of Arkansas Little Rock;\r\n999;Gibt es nicht;x\r\n';
+
+  it('reads Excel CSV with quotes, a header, non-breaking spaces and unknown codes', () => {
+    const imp = parseNoteImport(csv);
+    expect(imp.rows.map((r) => r.code)).toEqual(['201', '202', '501']);
+    expect(imp.rows[0].note).toBe('Boah; was ist denn bitte in Jersey');
+    expect(imp.rows.map((r) => r.known)).toEqual([true, true, false]);
+    expect(imp.unknown).toEqual(['999']);
+    expect(parseNoteImport('203\tBridgepOrt Conneticut\tx').rows[0]).toEqual({ code: '203', note: 'BridgepOrt Conneticut', known: true });
+  });
+
+  it('notes only for the importing player; known codes are familiar and due today; nothing is lowered', () => {
+    const now = Date.UTC(2026, 11, 2, 12);
+    const before = emptyRoot('de', 1);
+    expect(summarizeImport(before, parseNoteImport(csv))).toEqual({ notes: 3, replaced: 0, known: 2 });
+    const root = applyNoteImport(before, parseNoteImport(csv), now);
+    const cp = root.courses[AREA_COURSE_ID];
+    expect(noteOf(cp.notes, 'ac:202')).toBe('Barack OBama');
+    expect(cp.items['ac:201']).toMatchObject({ box: 3, due: '2026-12-02' });
+    expect(cp.items['ac:501']).toBeUndefined();
+    const again = applyNoteImport(root, parseNoteImport('202;;x'), now + 1000);
+    expect(noteOf(again.courses[AREA_COURSE_ID].notes, 'ac:202')).toBe('Barack OBama');
+    expect(again.courses[AREA_COURSE_ID].items['ac:201'].box).toBe(3);
+  });
+
+  it('a lesson whose codes are all known counts as placed', () => {
+    const lines = AREA_LESSONS[0].ids.map((id) => `${id.slice(3)};;x`).join('\n');
+    const root = applyNoteImport(emptyRoot('de', 1), parseNoteImport(lines), 5);
+    expect(root.courses[AREA_COURSE_ID].lessons[AREA_LESSONS[0].id]?.placed).toBe(true);
+    expect(root.courses[AREA_COURSE_ID].lessons[AREA_LESSONS[1].id]).toBeUndefined();
+  });
+
+  it('export reads back to the same notes and survives a reload', () => {
+    const root = applyNoteImport(emptyRoot('de', 1), parseNoteImport(csv), 5);
+    const back = parseNoteImport(exportNotesCsv(root));
+    expect(back.rows.find((r) => r.code === '201')).toEqual({ code: '201', note: 'Boah; was ist denn bitte in Jersey', known: true });
+    const reloaded = migrate(JSON.parse(JSON.stringify(root)));
+    expect(noteOf(reloaded.courses[AREA_COURSE_ID].notes, 'ac:201')).toBe('Boah; was ist denn bitte in Jersey');
+  });
+});

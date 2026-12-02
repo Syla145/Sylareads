@@ -1,3 +1,4 @@
+import { AREA_CODES } from './areaCodes';
 import { COURSES } from '../content/registry';
 import { SCRIPT_ENTRIES, SCRIPT_LESSONS } from '../content/scripts/data';
 import type { CourseIndex } from './courseIndex';
@@ -278,7 +279,22 @@ const SCRIPTS: AchievementDef[] = [
   }),
 ];
 
-export const ACHIEVEMENTS: AchievementDef[] = [...GENERAL, ...CONTENT_COURSES.flatMap(courseAchievements), ...SCRIPTS, SECRET];
+// ---------------------------------------------------------------- area codes course
+
+const AREA_IDS = AREA_CODES.map((a) => a.id);
+const AREACODES: AchievementDef[] = tiered(
+  'areacodes',
+  'codes',
+  { de: 'Vorwahlkenner', en: 'Area Code Expert' },
+  [
+    { de: '50 Vorwahlen auf „Sicher“', en: '50 area codes on “Solid”' },
+    { de: '200 Vorwahlen auf „Sicher“', en: '200 area codes on “Solid”' },
+    { de: `Alle ${AREA_IDS.length} Vorwahlen auf „Sicher“`, en: `All ${AREA_IDS.length} area codes on “Solid”` },
+  ],
+  (tier, root) => m(countAt(root.courses.areacodes, AREA_IDS, PRO), [50, 200, AREA_IDS.length][tier - 1]),
+);
+
+export const ACHIEVEMENTS: AchievementDef[] = [...GENERAL, ...CONTENT_COURSES.flatMap(courseAchievements), ...SCRIPTS, ...AREACODES, SECRET];
 const BY_ID = new Map(ACHIEVEMENTS.map((a) => [a.id, a]));
 export const achievementById = (id: string) => BY_ID.get(id);
 

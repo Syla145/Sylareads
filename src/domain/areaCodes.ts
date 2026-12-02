@@ -1,0 +1,434 @@
+import { AREA_CODE_LIST } from '../content/areacodes/data';
+import { dayKey } from './dates';
+import { withNote } from './notes';
+import { emptyCourse, type LessonRecord, type ProgressRoot } from './progress';
+import { emptyProgress, isDue, isWeak, priority, type ItemProgress, type Result } from './srs';
+import { shuffle, type Rng } from './taskFactory';
+import { taskKey } from './tasks';
+
+/**
+ * Kurs „Vorwahlen“ (USA, Kanada, Karibik): logic without React. Progress lives
+ * in the normal progress document under the course id "areacodes" (items
+ * "ac:<code>"), so SRS, XP, streak, notes and online sync work as everywhere.
+ *
+ * Merksprüche are the player's own notes. They are never part of the content:
+ * a player brings them in through the import (see parseNoteImport) or writes
+ * them on the learning card.
+ */
+
+export const AREA_COURSE_ID = 'areacodes';
+
+/** Digit → letter for Merksprüche: 0 = O, 1 = A … 9 = N. */
+export const DIGIT_LETTERS = 'OABCDESGHN';
+export const codeLetters = (code: string) => Array.from(code, (d) => DIGIT_LETTERS[Number(d)] ?? d).join('');
+
+export interface AreaCode {
+  id: string;
+  code: string;
+  /** As on allareacodes.com: "Los Angeles, CA", "Alaska", "Nova Scotia/PE Island". */
+  place: string;
+}
+
+export const AREA_CODES: AreaCode[] = AREA_CODE_LIST.map(([code, place]) => ({ id: `ac:${code}`, code, place }));
+export const AREA_BY_ID = new Map(AREA_CODES.map((a) => [a.id, a]));
+export const AREA_BY_CODE = new Map(AREA_CODES.map((a) => [a.code, a]));
+export const areaId = (code: string) => `ac:${code}`;
+
+const CODES_BY_PLACE = new Map<string, string[]>();
+for (const a of AREA_CODES) CODES_BY_PLACE.set(a.place, [...(CODES_BY_PLACE.get(a.place) ?? []), a.code]);
+/** All codes of a place, in order (Los Angeles: 213, 310, 323 …). */
+export const codesOfPlace = (place: string) => CODES_BY_PLACE.get(place) ?? [];
+
+// ---------------------------------------------------------------- lessons
+
+export interface AreaLesson {
+  id: string;
+  number: number;
+  ids: string[];
+  from: string;
+  to: string;
+}
+
+const LESSON_SIZE = 10;
+
+/** Ten codes per lesson in numerical order; a short rest joins the last lesson. */
+function buildLessons(): AreaLesson[] {
+  const chunks: AreaCode[][] = [];
+  for (let i = 0; i < AREA_CODES.length; i += LESSON_SIZE) chunks.push(AREA_CODES.slice(i, i + LESSON_SIZE));
+  if (chunks.length > 1 && chunks[chunks.length - 1].length < LESSON_SIZE / 2) chunks[chunks.length - 2].push(...chunks.pop()!);
+  return chunks.map((c, i) => ({ id: `ac-${i + 1}`, number: i + 1, ids: c.map((a) => a.id), from: c[0].code, to: c[c.length - 1].code }));
+}
+
+export const AREA_LESSONS = buildLessons();
+export const nextAreaLesson = (lessons: Record<string, unknown> | undefined) => AREA_LESSONS.find((l) => !lessons?.[l.id]);
+
+type Items = Record<string, ItemProgress | undefined>;
+
+/** Codes known reliably (box ≥ 3), started (box ≥ 1) and due today. */
+export const areaKnown = (items: Items) => AREA_CODES.filter((a) => (items[a.id]?.box ?? 0) >= 3).length;
+export const areaStarted = (items: Items) => AREA_CODES.filter((a) => (items[a.id]?.box ?? 0) >= 1).length;
+export const areaDue = (items: Items, today = dayKey()) => AREA_CODES.filter((a) => isDue(items[a.id], today)).length;
+
+// ---------------------------------------------------------------- answers
+
+const US_CA: Record<string, string> = {
+  AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware',
+  FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky',
+  LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi',
+  MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico',
+  NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania',
+  RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont',
+  VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming', PR: 'Puerto Rico', GU: 'Guam',
+  AB: 'Alberta', BC: 'British Columbia', MB: 'Manitoba', NB: 'New Brunswick', ON: 'Ontario', QC: 'Quebec', SK: 'Saskatchewan',
+};
+const ABBR_OF = new Map(Object.entries(US_CA).map(([abbr, name]) => [name, abbr]));
+
+/** Further accepted names for places without a state part. */
+const PLACE_ALIASES: Record<string, string[]> = {
+  'District of Columbia': ['DC', 'Washington DC'],
+  'Newfoundland/Labrador': ['Newfoundland', 'Labrador', 'Newfoundland and Labrador', 'NL'],
+  'Nova Scotia/PE Island': ['Nova Scotia', 'Prince Edward Island', 'PE Island', 'PEI', 'NS', 'Nova Scotia and Prince Edward Island'],
+  'Northern Canada': ['Canadian Territories', 'Yukon', 'Northwest Territories', 'Nunavut'],
+  'Virgin Islands': ['US Virgin Islands', 'USVI'],
+  'Antigua & Barbuda': ['Antigua'],
+  'St. Kitts & Nevis': ['St Kitts', 'Saint Kitts and Nevis'],
+  'St. Vincent & Grenadines': ['St Vincent', 'Saint Vincent and the Grenadines'],
+  'Trinidad & Tobago': ['Trinidad'],
+  'Turks & Caicos Islands': ['Turks and Caicos'],
+  'Cayman Islands': ['Cayman'],
+  'Northern Mariana Islands': ['Northern Marianas', 'Saipan'],
+};
+const CITY_ALIASES: Record<string, string[]> = { 'Lexington-Fayette': ['Lexington'] };
+
+/** Lower case without accents and punctuation; "&" = "and", "Saint" = "St", "the" dropped. */
+export function normPlace(s: string): string {
+  return ` ${s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/&/g, ' and ').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ')} `
+    .replace(/ saint /g, ' st ')
+    .replace(/ the /g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const splitPlace = (place: string) => {
+  const m = /^(.*), ([A-Z]{2})$/.exec(place);
+  return m ? { city: m[1], state: m[2] } : null;
+};
+
+const CITY_STATES = new Map<string, Set<string>>();
+for (const a of AREA_CODES) {
+  const p = splitPlace(a.place);
+  if (!p) continue;
+  for (const c of [p.city, ...(CITY_ALIASES[p.city] ?? [])]) {
+    const k = normPlace(c);
+    CITY_STATES.set(k, new Set([...(CITY_STATES.get(k) ?? []), a.place]));
+  }
+}
+/** City names used in more than one state (Portland, Springfield …): the state must be typed. */
+const isAmbiguousCity = (normed: string) => (CITY_STATES.get(normed)?.size ?? 0) > 1;
+
+/** Every accepted (normalised) answer for a place. */
+export function placeForms(place: string): string[] {
+  const out = new Set([normPlace(place)]);
+  const p = splitPlace(place);
+  if (p) {
+    const states = [p.state, US_CA[p.state]].filter(Boolean);
+    for (const city of [p.city, ...(CITY_ALIASES[p.city] ?? [])]) {
+      for (const st of states) out.add(normPlace(`${city} ${st}`));
+      if (!isAmbiguousCity(normPlace(city))) out.add(normPlace(city));
+    }
+  } else {
+    for (const a of PLACE_ALIASES[place] ?? []) out.add(normPlace(a));
+    const abbr = ABBR_OF.get(place);
+    if (abbr) out.add(normPlace(abbr));
+  }
+  return [...out];
+}
+
+const PLACE_OF_FORM = new Map<string, string>();
+for (const place of CODES_BY_PLACE.keys()) for (const f of placeForms(place)) PLACE_OF_FORM.set(f, place);
+
+/** The place a typed answer names, if any. */
+export const placeOfAnswer = (input: string) => PLACE_OF_FORM.get(normPlace(input));
+
+export type AreaCheck =
+  | { verdict: 'right' }
+  /** A city name that exists in several states: asked again with the state, not graded. */
+  | { verdict: 'ambiguous'; city: string }
+  | { verdict: 'wrong'; /** What the typed answer is instead (another place or code). */ other?: { code: string; place: string } };
+
+/** "Which place has this code?" – exact after normalisation; the state may be left out where the city is unique. */
+export function checkPlace(target: AreaCode, input: string): AreaCheck {
+  const n = normPlace(input);
+  if (!n) return { verdict: 'wrong' };
+  if (placeForms(target.place).includes(n)) return { verdict: 'right' };
+  const p = splitPlace(target.place);
+  if (p && isAmbiguousCity(n) && [p.city, ...(CITY_ALIASES[p.city] ?? [])].some((c) => normPlace(c) === n)) return { verdict: 'ambiguous', city: p.city };
+  const other = PLACE_OF_FORM.get(n);
+  return { verdict: 'wrong', ...(other ? { other: { code: codesOfPlace(other)[0], place: other } } : {}) };
+}
+
+/** "Which code does this place have?" – every code of the place counts (overlays). */
+export function checkCode(target: AreaCode, input: string): AreaCheck {
+  const code = input.replace(/\D/g, '');
+  if (codesOfPlace(target.place).includes(code)) return { verdict: 'right' };
+  const other = AREA_BY_CODE.get(code);
+  return { verdict: 'wrong', ...(other ? { other: { code, place: other.place } } : {}) };
+}
+
+// ---------------------------------------------------------------- tasks
+
+export type AreaTask =
+  | { key: string; kind: 'intro'; itemId: string }
+  /** Code shown, type the place. */
+  | { key: string; kind: 'toPlace'; itemId: string }
+  /** Place shown, type a code. */
+  | { key: string; kind: 'toCode'; itemId: string };
+
+export type GradedAreaTask = Exclude<AreaTask, { kind: 'intro' }>;
+
+const toPlace = (itemId: string): GradedAreaTask => ({ key: taskKey('acp'), kind: 'toPlace', itemId });
+const toCode = (itemId: string): GradedAreaTask => ({ key: taskKey('acc'), kind: 'toCode', itemId });
+
+/** The same question again (new key), for re-asking after a mistake. */
+export const retaskArea = (t: GradedAreaTask): GradedAreaTask => (t.kind === 'toPlace' ? toPlace(t.itemId) : toCode(t.itemId));
+
+/**
+ * A lesson: every code gets its card (unless seen before) and one "code → place"
+ * at once; then a mixed block with both directions per code.
+ */
+export function buildAreaLesson(lesson: AreaLesson, items: Items, rng: Rng): AreaTask[] {
+  const head: AreaTask[] = [];
+  for (const id of lesson.ids) {
+    if ((items[id]?.box ?? 0) === 0 && items[id]?.intro == null) head.push({ key: taskKey('aci'), kind: 'intro', itemId: id });
+    head.push(toPlace(id));
+  }
+  return [...head, ...spread(shuffle(lesson.ids.flatMap((id) => [toPlace(id), toCode(id)]), rng))];
+}
+
+/** Avoids the same code twice in a row where possible. */
+function spread<T extends { itemId: string }>(tasks: T[]): T[] {
+  const out = [...tasks];
+  for (let i = 1; i < out.length; i++) {
+    if (out[i].itemId !== out[i - 1].itemId) continue;
+    const j = out.findIndex((t, k) => k > i && t.itemId !== out[i - 1].itemId);
+    if (j > 0) [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+export const learnedAreaIds = (items: Items) => AREA_CODES.filter((a) => (items[a.id]?.box ?? 0) >= 1).map((a) => a.id);
+
+/**
+ * Practice: learned codes by SRS priority (due and weak first), each once,
+ * in a random direction. `only` limits it to these codes (e.g. the mistakes).
+ */
+export function buildAreaPractice(items: Items, count: number, rng: Rng, today = dayKey(), only?: string[]): GradedAreaTask[] {
+  const pool = only?.length ? only.filter((id) => AREA_BY_ID.has(id)) : learnedAreaIds(items);
+  if (!pool.length) return [];
+  const score = (id: string) => priority(items[id], today, isWeak(items[id]), rng()) + (isDue(items[id], today) ? 1 : 0);
+  const ranked = [...pool].sort((a, b) => score(b) - score(a));
+  const chosen: string[] = [];
+  while (chosen.length < count) chosen.push(...ranked.slice(0, Math.min(ranked.length, count - chosen.length)));
+  return spread(shuffle(chosen, rng).map((id) => (rng() < 0.5 ? toPlace(id) : toCode(id))));
+}
+
+// ---------------------------------------------------------------- session engine
+
+export interface AreaAnswer {
+  itemId: string;
+  result: Result;
+  input: string;
+  check: AreaCheck;
+}
+
+export interface AreaSessionState {
+  tasks: AreaTask[];
+  index: number;
+  phase: 'answer' | 'feedback' | 'done';
+  answers: AreaAnswer[];
+  /** First graded result per code in this session. */
+  first: Record<string, Result>;
+  reasked: string[];
+  /** City name that needs its state (shown under the input, not graded). */
+  ambiguous: string | null;
+  plannedGraded: number;
+}
+
+export function startAreaSession(tasks: AreaTask[]): AreaSessionState {
+  return { tasks, index: 0, phase: tasks.length ? 'answer' : 'done', answers: [], first: {}, reasked: [], ambiguous: null, plannedGraded: tasks.filter((t) => t.kind !== 'intro').length };
+}
+
+/** Grades the typed answer. A wrong answer comes back once, three tasks later. */
+export function answerArea(s: AreaSessionState, input: string): AreaSessionState {
+  const task = s.tasks[s.index];
+  if (!task || task.kind === 'intro' || s.phase !== 'answer' || !input.trim()) return s;
+  const target = AREA_BY_ID.get(task.itemId)!;
+  const check = task.kind === 'toPlace' ? checkPlace(target, input) : checkCode(target, input);
+  if (check.verdict === 'ambiguous') return { ...s, ambiguous: check.city };
+  const result: Result = check.verdict === 'right' ? 'C' : 'W';
+  const next: AreaSessionState = {
+    ...s,
+    phase: 'feedback',
+    ambiguous: null,
+    answers: [...s.answers, { itemId: task.itemId, result, input, check }],
+    first: s.first[task.itemId] ? s.first : { ...s.first, [task.itemId]: result },
+  };
+  if (result === 'W' && !s.reasked.includes(`${task.kind}:${task.itemId}`)) {
+    const tasks = [...s.tasks];
+    tasks.splice(Math.min(s.index + 4, tasks.length), 0, retaskArea(task));
+    next.tasks = tasks;
+    next.reasked = [...s.reasked, `${task.kind}:${task.itemId}`];
+  }
+  return next;
+}
+
+export function nextArea(s: AreaSessionState): AreaSessionState {
+  const index = s.index + 1;
+  return { ...s, index, phase: index >= s.tasks.length ? 'done' : 'answer', ambiguous: null };
+}
+
+export function areaScore(s: AreaSessionState): { correct: number; total: number } {
+  return { correct: s.answers.filter((a) => a.result === 'C').length, total: s.answers.length };
+}
+
+/** New codes of a lesson that were never answered wrong count as solid (box 2). */
+export function solidNewAreas(s: AreaSessionState, ids: string[]): { itemId: string; solid: boolean }[] {
+  return ids
+    .filter((id) => s.answers.some((a) => a.itemId === id))
+    .map((id) => ({ itemId: id, solid: !s.answers.some((a) => a.itemId === id && a.result === 'W') }));
+}
+
+// ---------------------------------------------------------------- import
+
+export interface NoteImportRow {
+  code: string;
+  note: string;
+  known: boolean;
+}
+
+export interface NoteImport {
+  rows: NoteImportRow[];
+  /** Codes in the file that are not in the course. */
+  unknown: string[];
+}
+
+/** One CSV line with the given delimiter; "…" quotes with "" inside. */
+function splitLine(line: string, delim: string): string[] {
+  const cells: string[] = [];
+  let cur = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quoted) {
+      if (ch === '"' && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
+      else cur += ch;
+    } else if (ch === '"' && cur.trim() === '') {
+      quoted = true;
+      cur = '';
+    } else if (ch === delim) {
+      cells.push(cur);
+      cur = '';
+    } else cur += ch;
+  }
+  cells.push(cur);
+  return cells.map((c) => c.trim());
+}
+
+const YES = new Set(['x', '1', 'ja', 'yes', 'true', 'bekannt', 'known', 'wahr']);
+
+/**
+ * Reads a table "Vorwahl;Merkspruch[;bekannt]" (semicolon, tab or comma;
+ * Excel CSV and copied cells both work). A header line and empty lines are
+ * skipped; the last line for a code wins.
+ */
+export function parseNoteImport(text: string): NoteImport {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r\n?|\n/).filter((l) => l.trim());
+  const byCode = new Map<string, NoteImportRow>();
+  const unknown = new Set<string>();
+  for (const line of lines) {
+    const delim = line.includes('\t') ? '\t' : line.includes(';') ? ';' : ',';
+    const [rawCode = '', note = '', known = ''] = splitLine(line, delim);
+    const code = rawCode.replace(/\D/g, '');
+    if (!/^\d{3}$/.test(code)) continue;
+    if (!AREA_BY_CODE.has(code)) {
+      unknown.add(code);
+      continue;
+    }
+    byCode.set(code, { code, note: note.trim(), known: YES.has(known.trim().toLowerCase()) });
+  }
+  return { rows: [...byCode.values()].sort((a, b) => a.code.localeCompare(b.code)), unknown: [...unknown].sort() };
+}
+
+/** Makes an import file of the player's own notes (for backing up or moving them). */
+export function exportNotesCsv(root: ProgressRoot): string {
+  const cp = root.courses[AREA_COURSE_ID];
+  const q = (s: string) => (/[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+  const lines = ['Vorwahl;Merkspruch;bekannt'];
+  for (const a of AREA_CODES) {
+    const note = cp?.notes?.[a.id]?.t ?? '';
+    const known = (cp?.items[a.id]?.box ?? 0) >= 1;
+    if (note || known) lines.push(`${a.code};${q(note)};${known ? 'x' : ''}`);
+  }
+  return lines.join('\r\n') + '\r\n';
+}
+
+export interface ImportSummary {
+  notes: number;
+  /** Own notes that are replaced by a different text. */
+  replaced: number;
+  known: number;
+}
+
+export function summarizeImport(root: ProgressRoot, imp: NoteImport): ImportSummary {
+  const cp = root.courses[AREA_COURSE_ID];
+  let notes = 0;
+  let replaced = 0;
+  let known = 0;
+  for (const r of imp.rows) {
+    const id = areaId(r.code);
+    const old = cp?.notes?.[id]?.t ?? '';
+    if (r.note && r.note !== old) {
+      notes++;
+      if (old) replaced++;
+    }
+    if (r.known && willMarkKnown(cp?.items[id])) known++;
+  }
+  return { notes, replaced, known };
+}
+
+/** A code marked "bekannt" becomes familiar (box 3) and due today; a code already at box 3 or higher stays as it is. */
+const willMarkKnown = (p: ItemProgress | undefined) => (p?.box ?? 0) < 3;
+
+function markKnown(p: ItemProgress | undefined, today: string, now: number): ItemProgress {
+  const n = p ? { ...p } : emptyProgress();
+  if (n.box >= 3) return n;
+  if (n.intro === null) n.intro = now;
+  n.box = 3;
+  n.due = today;
+  return n;
+}
+
+/**
+ * Applies an import: notes are set (empty cells leave a note alone), codes
+ * marked "bekannt" become familiar and due today, and lessons whose codes
+ * are then all known count as placed. Nothing is lowered.
+ */
+export function applyNoteImport(root: ProgressRoot, imp: NoteImport, now = Date.now()): ProgressRoot {
+  const today = dayKey(new Date(now));
+  const c = root.courses[AREA_COURSE_ID] ?? emptyCourse(now);
+  let notes = c.notes;
+  const items = { ...c.items };
+  for (const r of imp.rows) {
+    const id = areaId(r.code);
+    if (r.note && r.note !== (notes?.[id]?.t ?? '')) notes = withNote(notes, id, r.note, now);
+    if (r.known) items[id] = markKnown(items[id], today, now);
+  }
+  const lessons: Record<string, LessonRecord> = { ...c.lessons };
+  for (const l of AREA_LESSONS) {
+    if (!lessons[l.id] && l.ids.every((id) => (items[id]?.box ?? 0) >= 3)) lessons[l.id] = { completedAt: now, times: 0, bestCorrect: 0, bestTotal: 0, placed: true };
+  }
+  return { ...root, updatedAt: now, courses: { ...root.courses, [AREA_COURSE_ID]: { ...c, items, lessons, ...(notes ? { notes } : {}) } } };
+}
