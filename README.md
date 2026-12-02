@@ -86,6 +86,18 @@ Ein Blick aufs Schild verrät oft schon das Land. Der Kurs zeigt Ortsnamen in 31
 - Fortschritt im normalen Speicher unter dem Kurs `scripts` (SRS, XP, Streak, Fehler-Review, Online-Speicherung). Seite mit allen Schriften zum Nachschlagen, Erfolge „Schriftkenner“ (10/25/alle Schriften), „Kyrillisch-Detektiv“, „Häkchen-Kenner“ (alle lateinischen Sonderzeichen) und „Indien-Kenner“.
 - Schriftarten: Noto (SIL OFL 1.1). `tools/script-fonts.mjs` kopiert nur die nötigen Teilmengen nach `src/features/scripts/fonts/`; Chinesisch, Japanisch, Koreanisch und Tibetisch werden mit `tools/subset-font.py` (fontTools) auf genau die Zeichen des Kurses zugeschnitten und zu einer Datei je Schrift zusammengefasst (zusammen ≈ 440 KB statt 1,7 MB). Nach Änderungen an `src/content/scripts/data.ts` neu ausführen (`pip install fonttools brotli`) – ein Test meldet fehlende Zeichen. Der Kurs wird erst beim Öffnen geladen.
 
+### Kurs „Vorwahlen“ (`#/areacodes`)
+
+Alle 453 geografischen Vorwahlen der USA, Kanadas, der Karibik und der US-Überseegebiete (ohne Toll-Free und N11), je Vorwahl mit dem Hauptort wie auf allareacodes.com („Los Angeles, CA“, „Nova Scotia/PE Island“). Daten in `src/content/areacodes/data.ts`, Logik ohne Oberfläche in `src/domain/areaCodes.ts` (getestet), Seiten in `src/features/areacodes/`.
+
+- 46 Lektionen zu je etwa 10 Vorwahlen in Zahlenreihenfolge. Jede neue Vorwahl bekommt eine Lernkarte: Vorwahl mit den Buchstaben unter den Ziffern (0 = O, 1 = A, 2 = B, 3 = C, 4 = D, 5 = E, 6 = S, 7 = G, 8 = H, 9 = N), Ort, alle Vorwahlen desselben Orts und das Feld für den eigenen **Merkspruch**.
+- Aufgaben in beide Richtungen, immer getippt: **Vorwahl → Ort** und **Ort → Vorwahl**. Bei Orten mit mehreren Vorwahlen (Overlays) zählt jede. Beim Ort darf der Staat fehlen, wenn es den Ortsnamen nur einmal gibt; bei Portland, Springfield usw. fragt die App nach dem Staat, statt einen Fehler zu zählen. Der Staat darf auch ausgeschrieben sein („Los Angeles, California“). Sonst gelten die Antwortregeln unten: Tippfehler zählen als Fehler.
+- Der Merkspruch erscheint nie in der Frage, nur auf der Lernkarte und nach der Auflösung (richtig oder falsch), dort auch zum Ändern.
+- **Merksprüche sind persönlich.** Sie stehen nicht im Code, sondern in den Notizen des Spielers (`notes` im Kurs `areacodes`, synchronisiert wie alle Eselsbrücken). Andere Spieler beginnen leer.
+- **Import** auf der Kursseite: Tabelle „Vorwahl;Merkspruch;bekannt“ als CSV-Datei (Semikolon, Tab oder Komma; Excel-CSV mit Anführungszeichen geht) oder kopierte Zellen. Vorschau vor dem Import. Leere Zellen lassen vorhandene Merksprüche stehen. Mit „x“ in der dritten Spalte gilt eine Vorwahl als bekannt: Stufe „Vertraut“ (Box 3) und sofort fällig. Lektionen, deren Vorwahlen danach alle bekannt sind, gelten als eingestuft. Nichts wird abgesenkt. „Meine Merksprüche als Datei sichern“ schreibt dieselbe Tabelle zurück.
+- Kursseite: Fortschritt, „Wiederholen“ für fällige Vorwahlen, Zifferntabelle, Lernpfad, alle Vorwahlen mit Suche (Vorwahl oder Ort, ✎ = mit Merkspruch). Erfolg „Vorwahlkenner“ (50 / 200 / alle auf „Sicher“).
+- Geplant: Karte der USA und Kanadas.
+
 ### Schildansicht
 
 Ortsnamen erscheinen in Übungen, Tempo-Runden, im Fehler-Review und im Kurs „Schriften erkennen“ auf nachgezeichneten Schildern im Stil des Landes (CSS, keine Fotos oder Originalgrafiken). Umschalter **Aus / Gemischt / Immer** unter „Üben“, „Tempo“ und im Schriften-Kurs (pro Gerät, Standard „Gemischt“ = etwa jede zweite Aufgabe). In Lektionen kommen Schilder erst bei der Wiederholung, nicht beim ersten Kennenlernen; die Einstufung bleibt schlicht.
