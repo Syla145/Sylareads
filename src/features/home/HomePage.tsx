@@ -16,6 +16,7 @@ import { SCRIPT_ENTRIES } from '../../content/scripts/data';
 import { PlayersStrip } from '../players/PlayersPage';
 import { InstallHint } from '../../pwa/PwaParts';
 import { nextScriptLesson, SCRIPTS_COURSE_ID, scriptsKnown, scriptsStarted } from '../../domain/scriptCourse';
+import { AREA_CODES, AREA_COURSE_ID, areaDue, areaKnown, nextAreaLesson } from '../../domain/areaCodes';
 import type { CourseProgress } from '../../domain/progress';
 import { SiteFooter } from '../legal/SiteFooter';
 
@@ -189,6 +190,8 @@ function homeEntries(courses: Record<string, CourseProgress>): HomeEntry[] {
   }));
   const sc = courses[SCRIPTS_COURSE_ID];
   list.push({ id: SCRIPTS_COURSE_ID, meta: null, started: begun(sc), lastAt: sc?.lastSessionAt ?? sc?.startedAt ?? 0 });
+  const ac = courses[AREA_COURSE_ID];
+  list.push({ id: AREA_COURSE_ID, meta: null, started: begun(ac), lastAt: ac?.lastSessionAt ?? ac?.startedAt ?? 0 });
   return list;
 }
 
@@ -213,6 +216,25 @@ function useEntryView(entry: HomeEntry): EntryView {
     if (meta && entry.started) loadCourseIndex(meta).then(setIndex);
   }, [meta, entry.started]);
 
+  if (!meta && entry.id === AREA_COURSE_ID) {
+    const items = cp?.items ?? {};
+    const known = areaKnown(items);
+    const total = AREA_CODES.length;
+    const due = areaDue(items);
+    const lesson = nextAreaLesson(cp?.lessons);
+    return {
+      name: t('ac.title'),
+      glyphs: '212 416',
+      fontClass: 'font-native-latin',
+      overview: '/areacodes',
+      pct: entry.started ? Math.round((known / total) * 100) : null,
+      facts: entry.started ? `${t('ac.known', { n: known, total })}${due ? ` · ${t('ac.due', { n: due })}` : ''}` : t('ac.card', { n: total }),
+      next:
+        due > 0 || !lesson
+          ? { title: due > 0 ? t('ac.due', { n: due }) : t('dash.rec.mixed'), path: '/areacodes/practice', button: due > 0 ? t('ac.review') : t('home.practice') }
+          : { title: `${t('learn.lesson', { n: lesson.number })} · ${t('ac.lessonTitle', { from: lesson.from, to: lesson.to })}`, path: `/areacodes/lesson/${lesson.id}`, button: t('dash.btn.lesson') },
+    };
+  }
   if (!meta) {
     const items = cp?.items ?? {};
     const known = scriptsKnown(items);

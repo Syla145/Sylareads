@@ -1,0 +1,256 @@
+/* ---------- Course page ---------- */
+.ac-page {
+  display: grid;
+  gap: var(--s-5);
+}
+
+.ac-legend-card {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.ac-digits {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: var(--s-1);
+  margin-top: var(--s-1);
+}
+
+.ac-digit {
+  display: grid;
+  justify-items: center;
+  padding: var(--s-2) 0;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+
+.ac-digit-num {
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+
+.ac-digit-letter {
+  color: var(--accent);
+  font-weight: 650;
+  font-size: 0.9375rem;
+}
+
+/* ---------- Import ---------- */
+.ac-import {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.ac-import-summary {
+  cursor: pointer;
+  font-weight: 650;
+  font-size: 1.0625rem;
+  min-height: 32px;
+}
+
+.ac-import[open] .ac-import-summary {
+  margin-bottom: var(--s-2);
+}
+
+.ac-file {
+  cursor: pointer;
+}
+
+.ac-file:focus-within {
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.ac-import-text {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.875rem;
+  resize: vertical;
+}
+
+.ac-import-preview {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  background: var(--accent-subtle);
+  border-radius: var(--r-md);
+}
+
+.ac-import-done {
+  color: var(--success);
+  font-weight: 600;
+}
+
+/* ---------- All codes ---------- */
+.ac-search {
+  width: 100%;
+  max-width: 420px;
+  margin: var(--s-3) 0;
+}
+
+.ac-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--s-2);
+}
+
+.ac-tile {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  padding: var(--s-2) var(--s-3);
+  text-align: left;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  min-height: 44px;
+}
+
+@media (hover: hover) {
+  .ac-tile:hover {
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+  }
+}
+
+.ac-tile-code {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+
+.ac-tile-note {
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 0.875rem;
+}
+
+.ac-tile-place {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+
+@media (max-width: 520px) {
+  .ac-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---------- Code with its letters ---------- */
+.ac-code {
+  display: inline-flex;
+  gap: 0.18em;
+}
+
+.ac-code-col {
+  display: grid;
+  justify-items: center;
+}
+
+.ac-code-digit {
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.ac-code-letter {
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.ac-code-l .ac-code-digit {
+  font-size: var(--glyph-l);
+}
+
+.ac-code-l .ac-code-letter {
+  font-size: 1.25rem;
+}
+
+.ac-code-m .ac-code-digit {
+  font-size: 1.75rem;
+}
+
+.ac-code-m .ac-code-letter {
+  font-size: 0.8125rem;
+}
+
+/* ---------- Learning card ---------- */
+.ac-card {
+  display: grid;
+  gap: var(--s-3);
+  justify-items: start;
+}
+
+.ac-eyebrow {
+  font-size: 0.8125rem;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.ac-place {
+  font-size: 1.5rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.ac-card > .note-editor,
+.ac-card > .note-view,
+.ac-card > .note-add {
+  justify-self: stretch;
+}
+
+/* ---------- Tasks ---------- */
+.ac-question {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: clamp(130px, 26vw, 190px);
+  padding: var(--s-5);
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: 18px;
+  text-align: center;
+}
+
+.ac-question-code {
+  font-family: var(--font-display);
+  font-size: var(--glyph-l);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.ac-question-place {
+  font-size: clamp(1.75rem, 7vw, 2.75rem);
+  font-weight: 650;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.ac-ambiguous {
+  margin-top: var(--s-2);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.ac-feedback {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.ac-feedback-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+
+.ac-feedback-place {
+  font-size: 1.25rem;
+  font-weight: 650;
+}
+
+.ac-same {
+  margin: 0;
+}

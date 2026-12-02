@@ -16,14 +16,18 @@ export function NoteEditor({
   itemId,
   invite = 'plain',
   suggestion,
+  labels,
 }: {
   courseId: string;
   itemId: string;
   invite?: 'plain' | 'mistake' | 'hard' | 'none';
   /** A suggested Eselsbrücke from the course, offered while there is no own note. */
   suggestion?: string;
+  /** Own wording for the title and the "add" button (e.g. „Merkspruch“). */
+  labels?: { title: string; add: string };
 }) {
   const t = useT();
+  const title = labels?.title ?? t('notes.title');
   const note = useNote(courseId, itemId);
   const setNote = useProgress((s) => s.setNote);
   const [editing, setEditing] = useState(false);
@@ -58,7 +62,7 @@ export function NoteEditor({
         }}
       >
         <label className="note-label" htmlFor={`note-${itemId}`}>
-          {t('notes.title')}
+          {title}
         </label>
         <textarea
           id={`note-${itemId}`}
@@ -100,7 +104,7 @@ export function NoteEditor({
   if (note) {
     return (
       <div className="note-view">
-        <p className="note-label">{t('notes.title')}</p>
+        <p className="note-label">{title}</p>
         <p className="note-text">{note}</p>
         <button type="button" className="note-link" onClick={() => open()}>
           {t('notes.edit')}
@@ -143,7 +147,7 @@ export function NoteEditor({
   }
   return (
     <button type="button" className={`note-add${invite === 'mistake' || invite === 'hard' ? ' is-nudge' : ''}`} onClick={() => open()}>
-      <span aria-hidden="true">✎</span> {invite === 'mistake' ? t('notes.addAfterMistake') : invite === 'hard' ? t('notes.addHard') : t('notes.add')}
+      <span aria-hidden="true">✎</span> {labels?.add ?? (invite === 'mistake' ? t('notes.addAfterMistake') : invite === 'hard' ? t('notes.addHard') : t('notes.add'))}
     </button>
   );
 }

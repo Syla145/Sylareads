@@ -64,7 +64,7 @@ const startOfDay = (ts: number) => {
 function useCourseName() {
   const t = useT();
   const lang = useLang();
-  return (id: string) => (id === SCRIPTS_COURSE_ID ? t('scripts.title') : (COURSES.find((c) => c.id === id)?.name[lang] ?? id));
+  return (id: string) => (id === SCRIPTS_COURSE_ID ? t('scripts.title') : id === 'areacodes' ? t('ac.title') : (COURSES.find((c) => c.id === id)?.name[lang] ?? id));
 }
 
 /** One player: who, when, what they learn and how far. */

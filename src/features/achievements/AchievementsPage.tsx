@@ -18,7 +18,7 @@ export default function AchievementsPage() {
   const done = ACHIEVEMENTS.filter((a) => got[a.id]).length;
 
   const groupName = (g: string) =>
-    g === 'general' ? t('ach.general') : g === 'secret' ? t('ach.secret') : g === 'scripts' ? t('scripts.title') : (COURSES.find((c) => c.id === g)?.name[lang] ?? g);
+    g === 'general' ? t('ach.general') : g === 'secret' ? t('ach.secret') : g === 'scripts' ? t('scripts.title') : g === 'areacodes' ? t('ac.title') : (COURSES.find((c) => c.id === g)?.name[lang] ?? g);
 
   const shown = GROUPS.filter((g) => group === 'all' || g === group);
 
