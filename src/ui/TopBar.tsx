@@ -122,6 +122,7 @@ export function TopBar({ course }: { course?: CourseMeta }) {
                   ),
                 )}
                 <Link to="/scripts">{t('scripts.title')}</Link>
+                <Link to="/areacodes">{t('ac.title')}</Link>
               </div>
             </CourseSwitch>
           )}

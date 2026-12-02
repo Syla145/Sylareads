@@ -1,3 +1,4 @@
+import { applyNoteImport, type NoteImport } from '../domain/areaCodes';
 import type { Look } from '../domain/rewards';
 import type { ChallengeScore, DailyAnswer } from '../domain/challenge';
 import { cleanName, CONSENT_VERSION } from '../domain/presence';
@@ -55,6 +56,8 @@ interface ProgressState {
   setAskMeaning: (on: boolean) => void;
   /** Own note (Eselsbrücke) for an item; empty text deletes it. */
   setNote: (courseId: string, itemId: string, text: string) => void;
+  /** Vorwahlen: own Merksprüche and known codes from a file. */
+  importAreaNotes: (imp: NoteImport) => void;
   /** Daily Challenge: saved after every answer (with the answers while it can still go on). */
   saveDaily: (courseId: string, day: string, score: ChallengeScore, done: boolean, ans?: DailyAnswer[]) => void;
   /** Opt-in public card for "Wer ist gerade da". */
@@ -149,6 +152,7 @@ export const useProgress = create<ProgressState>((set, get) => {
       const now = Date.now();
       commit({ ...root, updatedAt: now, courses: { ...root.courses, [courseId]: { ...course, notes: withNote(course.notes, itemId, text, now) } } }, true);
     },
+    importAreaNotes: (imp) => commit(applyNoteImport(get().root, imp), true),
     saveDaily: (courseId, day, score, done, ans) => commit(recordDailyResult(get().root, courseId, day, score, done, Date.now(), ans), true, done),
     setLook: (key, value) => {
       const root = get().root;

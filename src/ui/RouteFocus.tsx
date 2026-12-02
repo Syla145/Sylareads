@@ -20,7 +20,7 @@ export function RouteFocus() {
   useEffect(() => {
     const slug = pathname.split('/')[1] ?? '';
     const course = COURSES.find((c) => c.slug === slug);
-    const area = course ? course.name[lang] : slug === 'scripts' ? t('scripts.title') : undefined;
+    const area = course ? course.name[lang] : slug === 'scripts' ? t('scripts.title') : slug === 'areacodes' ? t('ac.title') : undefined;
 
     let raf = 0;
     const update = () => {

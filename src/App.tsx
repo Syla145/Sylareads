@@ -19,6 +19,8 @@ import { SiteFooter } from './features/legal/SiteFooter';
 // The scripts course brings its own fonts; load it only when it is opened.
 const ScriptsHome = lazy(() => import('./features/scripts/ScriptsHome'));
 const ScriptSession = lazy(() => import('./features/scripts/ScriptSession'));
+const AreaCodesHome = lazy(() => import('./features/areacodes/AreaCodesHome'));
+const AreaSession = lazy(() => import('./features/areacodes/AreaSession'));
 const SignsPreview = lazy(() => import('./features/signs/SignsPreview'));
 // Pages that are opened less often load on demand, so the first visit stays small.
 const named = <K extends string>(load: () => Promise<Record<K, React.ComponentType>>, name: K) => lazy(() => load().then((m) => ({ default: m[name] })));
@@ -103,6 +105,9 @@ function Pages() {
         <Route path="/schilder" element={lazyPage(<SignsPreview />)} />
         <Route path="/scripts/lesson/:lessonId" element={lazyPage(<div className="focus-shell"><ScriptSession /></div>)} />
         <Route path="/scripts/practice" element={lazyPage(<div className="focus-shell"><ScriptSession /></div>)} />
+        <Route path="/areacodes" element={lazyPage(<AreaCodesHome />)} />
+        <Route path="/areacodes/lesson/:lessonId" element={lazyPage(<div className="focus-shell"><AreaSession /></div>)} />
+        <Route path="/areacodes/practice" element={lazyPage(<div className="focus-shell"><AreaSession /></div>)} />
         <Route path="/:slug" element={<CourseGate />}>
           <Route index element={<DashboardPage />} />
           <Route path="learn" element={<LearnPage />} />

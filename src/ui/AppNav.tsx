@@ -79,6 +79,14 @@ export function AppNav() {
             </NavLink>
           </li>
           <li>
+            <NavLink to="/areacodes" className={({ isActive }) => `app-nav-course${isActive ? ' is-active' : ''}`}>
+              <span className="app-nav-glyph" aria-hidden="true">
+                #
+              </span>
+              {t('ac.title')}
+            </NavLink>
+          </li>
+          <li>
             <NavLink to="/players" className={({ isActive }) => `app-nav-course${isActive ? ' is-active' : ''}`}>
               <span className="app-nav-glyph" aria-hidden="true">
                 ●
