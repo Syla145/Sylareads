@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import type { CourseIndex } from '../../domain/courseIndex';
 import type { MapLabels } from '../../domain/progress';
 import type { MapShape, PlaceItem } from '../../domain/types';
@@ -26,6 +26,20 @@ interface Props {
   nameAreas?: boolean;
   /** Strongest zoom (default 10); large maps with tiny areas need more. */
   maxZoom?: number;
+  /** Text for the label of a parent area (state, province); none = no group labels. */
+  groupLabel?: (groupId: string) => string | null;
+  /** Points (e.g. cities) in map units; larger `rank` gets its label first. */
+  points?: MapPoint[];
+  /** Extra buttons next to + / − (e.g. full screen). */
+  controls?: ReactNode;
+}
+
+export interface MapPoint {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  rank: number;
 }
 
 type Box = { x: number; y: number; w: number; h: number };
@@ -38,7 +52,7 @@ const CLICK_SLOP = 6;
  * parent group (division); borders of groups are drawn stronger. Labels follow
  * the chosen script and only appear where they fit at the current zoom.
  */
-export function MapView({ index, label, marks = {}, labels = 'none', hideLabels, onPick, zoomable = false, focus, minFrame = 0.38, className = '', nameAreas = false, maxZoom = 10 }: Props) {
+export function MapView({ index, label, marks = {}, labels = 'none', hideLabels, onPick, zoomable = false, focus, minFrame = 0.38, className = '', nameAreas = false, maxZoom = 10, groupLabel, points, controls }: Props) {
   const map = index.map!;
   const full: Box = useMemo(() => ({ x: 0, y: 0, w: map.width, h: map.height }), [map]);
   const initial = useMemo(() => frameFor(map.width, map.height, full, (focus ?? []).map((id) => index.mapShapes.get(id)).filter(Boolean) as MapShape[], minFrame), [focus, full, index, map, minFrame]);
@@ -183,32 +197,73 @@ export function MapView({ index, label, marks = {}, labels = 'none', hideLabels,
   const stroke = (n: number) => n * unitsPerPx;
 
   // Labels that fit their area and do not run into a neighbour's label:
-  // marked areas first, then the larger ones.
-  const shownLabels = useMemo(() => {
-    if (labels === 'none') return [];
-    const placed: { x0: number; y0: number; x1: number; y1: number }[] = [];
-    const out: { s: MapShape; text: string }[] = [];
-    const cands = map.shapes
-      .filter((s) => !hideLabels?.has(s.id))
-      .map((s) => {
-        const item = index.byId.get(s.id) as PlaceItem | undefined;
-        const text = item ? (labels === 'native' ? item.native : item.translit) : '';
-        const boxPx = (s.box[2] - s.box[0]) / unitsPerPx;
-        const textPx = Array.from(text).length * (labels === 'native' ? 7.5 : 6.6);
-        return { s, text, boxPx, textPx, marked: !!marks[s.id], size: (s.box[2] - s.box[0]) * (s.box[3] - s.box[1]) };
-      })
-      .filter((c) => c.text && (c.marked || c.boxPx >= c.textPx * 0.85))
-      .sort((a, b) => Number(b.marked) - Number(a.marked) || b.size - a.size);
-    for (const c of cands) {
-      const cx = c.s.label[0] / unitsPerPx;
-      const cy = c.s.label[1] / unitsPerPx;
-      const r = { x0: cx - c.textPx / 2 - 2, y0: cy - 9, x1: cx + c.textPx / 2 + 2, y1: cy + 9 };
-      if (!c.marked && placed.some((p) => r.x0 < p.x1 && r.x1 > p.x0 && r.y0 < p.y1 && r.y1 > p.y0)) continue;
-      placed.push(r);
-      out.push({ s: c.s, text: c.text });
+  // marked areas first, then the larger ones; then group labels (states) and
+  // points (cities, the larger first), each only where there is room.
+  const groupBoxes = useMemo(() => {
+    const boxes = new Map<string, [number, number, number, number]>();
+    for (const sh of map.shapes) {
+      if (!sh.group) continue;
+      const b = boxes.get(sh.group);
+      boxes.set(sh.group, b ? [Math.min(b[0], sh.box[0]), Math.min(b[1], sh.box[1]), Math.max(b[2], sh.box[2]), Math.max(b[3], sh.box[3])] : [...sh.box]);
     }
-    return out;
-  }, [hideLabels, index, labels, map, marks, unitsPerPx]);
+    return boxes;
+  }, [map]);
+
+  const { shownLabels, shownGroups, shownPoints } = useMemo(() => {
+    const placed: { x0: number; y0: number; x1: number; y1: number }[] = [];
+    const hits = (r: { x0: number; y0: number; x1: number; y1: number }) => placed.some((p) => r.x0 < p.x1 && r.x1 > p.x0 && r.y0 < p.y1 && r.y1 > p.y0);
+    const out: { s: MapShape; text: string }[] = [];
+    if (labels !== 'none') {
+      const cands = map.shapes
+        .filter((s) => !hideLabels?.has(s.id))
+        .map((s) => {
+          const item = index.byId.get(s.id) as PlaceItem | undefined;
+          const text = item ? (labels === 'native' ? item.native : item.translit) : '';
+          const boxPx = (s.box[2] - s.box[0]) / unitsPerPx;
+          const textPx = Array.from(text).length * (labels === 'native' ? 7.5 : 6.6);
+          return { s, text, boxPx, textPx, marked: !!marks[s.id], size: (s.box[2] - s.box[0]) * (s.box[3] - s.box[1]) };
+        })
+        .filter((c) => c.text && (c.marked || c.boxPx >= c.textPx * 0.85))
+        .sort((a, b) => Number(b.marked) - Number(a.marked) || b.size - a.size);
+      for (const c of cands) {
+        const cx = c.s.label[0] / unitsPerPx;
+        const cy = c.s.label[1] / unitsPerPx;
+        const r = { x0: cx - c.textPx / 2 - 2, y0: cy - 9, x1: cx + c.textPx / 2 + 2, y1: cy + 9 };
+        if (!c.marked && hits(r)) continue;
+        placed.push(r);
+        out.push({ s: c.s, text: c.text });
+      }
+    }
+    const groups: { id: string; text: string; x: number; y: number }[] = [];
+    if (groupLabel) {
+      for (const g of map.groups) {
+        const text = groupLabel(g.id);
+        const box = groupBoxes.get(g.id);
+        if (!text || !box) continue;
+        const textPx = text.length * 11.5 + 6;
+        if ((box[2] - box[0]) / unitsPerPx < textPx * 1.3) continue;
+        const cx = g.label[0] / unitsPerPx;
+        const cy = g.label[1] / unitsPerPx;
+        const r = { x0: cx - textPx / 2 - 3, y0: cy - 12, x1: cx + textPx / 2 + 3, y1: cy + 12 };
+        if (hits(r)) continue;
+        placed.push(r);
+        groups.push({ id: g.id, text, x: g.label[0], y: g.label[1] });
+      }
+    }
+    const pts: { p: MapPoint; label: boolean }[] = [];
+    if (points) {
+      for (const pt of [...points].sort((a, b) => b.rank - a.rank)) {
+        const cx = pt.x / unitsPerPx;
+        const cy = pt.y / unitsPerPx;
+        const textPx = pt.label.length * 6.2;
+        const r = { x0: cx + 4, y0: cy - 8, x1: cx + 7 + textPx, y1: cy + 8 };
+        const label = !hits(r);
+        if (label) placed.push(r);
+        pts.push({ p: pt, label });
+      }
+    }
+    return { shownLabels: out, shownGroups: groups, shownPoints: pts };
+  }, [groupBoxes, groupLabel, hideLabels, index, labels, map, marks, points, unitsPerPx]);
 
   const areaName = (s: MapShape, i: number) => {
     if (!nameAreas) return `${label} ${i + 1}`;
@@ -281,6 +336,21 @@ export function MapView({ index, label, marks = {}, labels = 'none', hideLabels,
             {text}
           </text>
         ))}
+        {shownGroups.map((g) => (
+          <text key={`g-${g.id}`} x={g.x} y={g.y} className="map-group-label" fontSize={fontUnits * 1.4} strokeWidth={stroke(3)}>
+            {g.text}
+          </text>
+        ))}
+        {shownPoints.map(({ p, label: withLabel }) => (
+          <g key={`p-${p.id}`} className="map-point">
+            <circle cx={p.x} cy={p.y} r={stroke(2.6)} strokeWidth={stroke(1)} />
+            {withLabel && (
+              <text x={p.x + stroke(5)} y={p.y} fontSize={fontUnits * 0.95} strokeWidth={stroke(3)}>
+                {p.label}
+              </text>
+            )}
+          </g>
+        ))}
       </svg>
       {zoomable && (
         <div className="map-zoom" aria-hidden={false}>
@@ -293,6 +363,7 @@ export function MapView({ index, label, marks = {}, labels = 'none', hideLabels,
           <button type="button" className="map-zoom-btn" aria-label="⤢" disabled={zoom <= 1.01 && !focus?.length} onClick={() => setVb(clamp(fit(full, vb)))}>
             ⤢
           </button>
+          {controls}
         </div>
       )}
     </div>

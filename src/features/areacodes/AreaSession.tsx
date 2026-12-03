@@ -279,14 +279,22 @@ function AreaRunner({ tasks, lesson, onDone, onQuit }: { tasks: AreaTask[]; less
                   <span className="ac-question-code tabular">{target.code}</span>
                 </div>
                 <div className="task-map">
-                  <AreaMapView marks={mapMarks} onPick={feedback ? undefined : (id) => submit(undefined, id)} />
+                  <AreaMapView
+                    marks={mapMarks}
+                    onPick={feedback ? undefined : (id) => submit(undefined, id)}
+                    title={
+                      <>
+                        {t('ac.askOnMap')} <strong className="tabular">{target.code}</strong>
+                      </>
+                    }
+                  />
                 </div>
                 {state.near && <NearHint near={state.near} picked />}
               </>
             )}
             {task.kind === 'fromMap' && (
               <div className="task-map">
-                <AreaMapView marks={mapMarks} focus={targetRegions} />
+                <AreaMapView marks={mapMarks} focus={targetRegions} title={t('ac.askFromMap')} />
               </div>
             )}
             {(task.kind === 'toPlace' || task.kind === 'toCode') && (

@@ -3331,3 +3331,33 @@ a.chip-streak::after {
 .setting-block .section-label {
   margin: 0;
 }
+
+/* Map: labels of parent areas (states, provinces) and points (cities) */
+.map-group-label {
+  fill: var(--text-primary);
+  fill-opacity: 0.5;
+  stroke: rgba(10, 13, 18, 0.5);
+  paint-order: stroke;
+  text-anchor: middle;
+  dominant-baseline: central;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+
+.map-point {
+  pointer-events: none;
+}
+
+.map-point circle {
+  fill: var(--text-primary);
+  stroke: rgba(10, 13, 18, 0.85);
+}
+
+.map-point text {
+  fill: var(--text-secondary);
+  stroke: rgba(10, 13, 18, 0.85);
+  paint-order: stroke;
+  dominant-baseline: central;
+  font-weight: 500;
+}

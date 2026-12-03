@@ -51,7 +51,7 @@ export function MnemonicEditor({ itemId, invite = 'plain' }: { itemId: string; i
 export function CodeMiniMap({ code, className = 'map-intro' }: { code: string; className?: string }) {
   const regions = regionsOf(code);
   if (!regions.length) return null;
-  return <AreaMapView marks={Object.fromEntries(regions.map((r) => [r, 'target' as const]))} focus={[...regions]} minFrame={0.06} zoomable={false} className={className} />;
+  return <AreaMapView context="mini" marks={Object.fromEntries(regions.map((r) => [r, 'target' as const]))} focus={[...regions]} minFrame={0.06} className={className} />;
 }
 
 /** Learning card: code, letters, place, other codes, its area on the map and the Merkspruch (editable). */

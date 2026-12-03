@@ -806,4 +806,10 @@ export const de: Record<MessageKey, string> = {
   'ac.landAll': 'Alle',
   'ac.landUs': 'USA',
   'ac.landCa': 'Kanada',
+  'ac.layers': 'Ebenen',
+  'ac.layerCodes': 'Vorwahlen',
+  'ac.layerStates': 'Staaten',
+  'ac.layerCities': 'Städte',
+  'ac.fullscreen': 'Vollbild',
+  'ac.fullscreenClose': 'Vollbild schließen',
 };

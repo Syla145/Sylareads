@@ -804,6 +804,12 @@ export const en = {
   'ac.landAll': 'All',
   'ac.landUs': 'USA',
   'ac.landCa': 'Canada',
+  'ac.layers': 'Layers',
+  'ac.layerCodes': 'Area codes',
+  'ac.layerStates': 'States',
+  'ac.layerCities': 'Cities',
+  'ac.fullscreen': 'Full screen',
+  'ac.fullscreenClose': 'Close full screen',
 } as const;
 
 export type MessageKey = keyof typeof en;

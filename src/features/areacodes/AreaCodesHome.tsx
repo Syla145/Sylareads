@@ -171,7 +171,7 @@ export default function AreaCodesHome() {
         <Card className="ac-map-card">
           <h2 className="card-label">{t('ac.map')}</h2>
           <p className="muted small">{t('ac.mapHint')}</p>
-          <AreaMapView labels onPick={setRegion} minFrame={1} nameAreas />
+          <AreaMapView context="explore" onPick={setRegion} minFrame={1} nameAreas title={t('ac.map')} />
         </Card>
 
         <MostWrong onOpen={setOpen} />

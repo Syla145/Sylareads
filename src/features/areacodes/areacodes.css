@@ -366,3 +366,64 @@
 .ac-region-item {
   grid-template-columns: auto auto 1fr auto;
 }
+
+/* ---------- Map layers and full screen ---------- */
+.ac-map-wrap {
+  display: grid;
+  gap: var(--s-2);
+  width: 100%;
+}
+
+.ac-layers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.ac-layers .toggle {
+  min-height: 36px;
+  padding: 0 var(--s-3);
+  font-size: 0.875rem;
+}
+
+.ac-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: max(var(--s-2), env(safe-area-inset-top)) var(--s-3) max(var(--s-3), env(safe-area-inset-bottom));
+  background: var(--bg);
+  outline: none;
+}
+
+.ac-fullscreen-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: 44px;
+}
+
+.ac-fullscreen-title {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.ac-fullscreen-title strong {
+  margin-left: var(--s-1);
+  font-size: 1.375rem;
+  color: var(--accent);
+}
+
+.ac-fullscreen .ac-map-full {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.ac-fullscreen .ac-map-full .map-svg {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+}

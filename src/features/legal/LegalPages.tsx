@@ -223,6 +223,19 @@ export function CreditsPage() {
       licence: de ? 'MIT; gemeinfrei' : 'MIT; public domain',
     },
     {
+      what: de ? 'Lage der Städte (Vorwahlen)' : 'City locations (area codes)',
+      who: (
+        <>
+          <Ext href="https://www.naturalearthdata.com">Natural Earth</Ext>, <Ext href="https://www.geonames.org">GeoNames</Ext>
+        </>
+      ),
+      licence: (
+        <>
+          {de ? 'gemeinfrei' : 'public domain'}; <Ext href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Ext>
+        </>
+      ),
+    },
+    {
       what: de ? 'Schrift der Oberfläche' : 'Interface font',
       who: <Ext href="https://rsms.me/inter/">Inter</Ext>,
       licence: <a href="./licenses/inter-OFL.txt">SIL OFL 1.1</a>,

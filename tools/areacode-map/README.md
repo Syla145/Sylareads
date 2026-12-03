@@ -34,3 +34,16 @@ nur Teilflächen ≥ 150 km² oder ≥ 8 % der Gebietsfläche behalten. `regions
   214/972, 713/281), sind je ein Gebiet. 321 = Brevard County plus Overlay über 407.
 - **Neue Overlay-Vorwahl:** nur in `overlays.py` und `regions.ts` eintragen, die Karte
   bleibt gleich.
+
+## Städte (`src/content/areacodes/cities.json`)
+
+Alle Orte des Kurses in den USA und Kanada (≈ 230), als Punkt in Kartenkoordinaten mit
+Einwohnerzahl (für die Reihenfolge der Beschriftung):
+
+```sh
+curl -L -o work/ne_10m_populated_places.geojson \
+  https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_populated_places.geojson
+python3 tools/areacode-map/cities.py        # Natural Earth (gemeinfrei) nach Name + Staat
+# fehlende Orte (≈ 34) aus GeoNames über das npm-Paket cities.json (CC BY 4.0) nach work/cities_gn.json
+python3 tools/areacode-map/citypoints.py    # projizieren (wie map.json), prüfen: jeder Punkt liegt in seinem Gebiet
+```

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import areaMap from '../content/areacodes/map.json';
+import areaCities from '../content/areacodes/cities.json';
 import { migrate } from '../store/persistence';
 import {
   answerArea,
@@ -247,6 +248,17 @@ describe('Vorwahlen: Karte', () => {
       for (const r of regionsOf(a.code)) expect(shapes.has(r), r).toBe(true);
     }
     for (const id of shapes) expect(codesOfRegion(id).length, id).toBeGreaterThan(0);
+  });
+
+  it('every city of the course in the USA and Canada is on the map, inside the box of its area', () => {
+    const shapesById = new Map((areaMap as { shapes: { id: string; box: number[] }[] }).shapes.map((x) => [x.id, x]));
+    const places = new Set(AREA_CODES.filter((a) => hasMap(a.code) && /, [A-Z]{2}$/.test(a.place)).map((a) => a.place));
+    const cities = areaCities as { place: string; x: number; y: number }[];
+    expect(new Set(cities.map((c) => c.place))).toEqual(places);
+    for (const c of cities) {
+      const boxes = AREA_CODES.filter((a) => a.place === c.place).flatMap((a) => regionsOf(a.code)).map((r) => shapesById.get(r)!.box);
+      expect(boxes.some((b) => c.x >= b[0] - 1 && c.x <= b[2] + 1 && c.y >= b[1] - 1 && c.y <= b[3] + 1), c.place).toBe(true);
+    }
   });
 
   it('overlays cover the areas of their original codes', () => {
