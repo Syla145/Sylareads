@@ -1,7 +1,7 @@
 import { AREA_CODE_LIST } from '../content/areacodes/data';
 import { dayKey } from './dates';
 import { withNote } from './notes';
-import { emptyCourse, type LessonRecord, type ProgressRoot } from './progress';
+import { emptyCourse, type CourseProgress, type LessonRecord, type ProgressRoot } from './progress';
 import { emptyProgress, isDue, isWeak, priority, type ItemProgress, type Result } from './srs';
 import { shuffle, type Rng } from './taskFactory';
 import { taskKey } from './tasks';
@@ -60,7 +60,14 @@ function buildLessons(): AreaLesson[] {
 }
 
 export const AREA_LESSONS = buildLessons();
-export const nextAreaLesson = (lessons: Record<string, unknown> | undefined) => AREA_LESSONS.find((l) => !lessons?.[l.id]);
+/**
+ * A lesson counts as done once it was played or placed and every code in it has
+ * been met. A code added later (a new overlay) opens its lesson again; only the
+ * new code gets a card there.
+ */
+export const areaLessonDone = (l: AreaLesson, cp: CourseProgress | undefined) =>
+  !!cp?.lessons[l.id] && l.ids.every((id) => (cp.items[id]?.box ?? 0) >= 1 || cp.items[id]?.intro != null);
+export const nextAreaLesson = (cp: CourseProgress | undefined) => AREA_LESSONS.find((l) => !areaLessonDone(l, cp));
 
 type Items = Record<string, ItemProgress | undefined>;
 

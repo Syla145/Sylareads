@@ -93,7 +93,7 @@ function AreaSession() {
   }
 
   if (done) {
-    const nextLesson = nextAreaLesson(done.after.courses[AREA_COURSE_ID]?.lessons);
+    const nextLesson = nextAreaLesson(done.after.courses[AREA_COURSE_ID]);
     const wrong = [...new Set(done.state.answers.filter((a) => a.result === 'W').map((a) => a.itemId))];
     const actions: ResultAction[] = [
       ...(nextLesson && setup.lesson ? [{ label: t('home.continue'), onClick: () => navigate(`/areacodes/lesson/${nextLesson.id}`, { replace: true }) }] : []),

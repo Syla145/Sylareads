@@ -221,7 +221,7 @@ function useEntryView(entry: HomeEntry): EntryView {
     const known = areaKnown(items);
     const total = AREA_CODES.length;
     const due = areaDue(items);
-    const lesson = nextAreaLesson(cp?.lessons);
+    const lesson = nextAreaLesson(cp);
     return {
       name: t('ac.title'),
       glyphs: '212 416',

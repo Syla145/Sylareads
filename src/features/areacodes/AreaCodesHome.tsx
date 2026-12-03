@@ -6,6 +6,7 @@ import {
   AREA_COURSE_ID,
   AREA_LESSONS,
   areaDue,
+  areaLessonDone,
   areaKnown,
   areaStarted,
   exportNotesCsv,
@@ -37,7 +38,7 @@ export default function AreaCodesHome() {
   const syncAchievements = useProgress((s) => s.syncAchievements);
   useEffect(() => syncAchievements(AREA_COURSE_ID, null), [syncAchievements]);
   const [open, setOpen] = useState<string | null>(null);
-  const next = nextAreaLesson(cp?.lessons);
+  const next = nextAreaLesson(cp);
   const known = areaKnown(items);
   const started = areaStarted(items);
   const due = areaDue(items);
@@ -98,9 +99,9 @@ export default function AreaCodesHome() {
                 number: l.number,
                 title: t('ac.lessonTitle', { from: l.from, to: l.to }),
                 preview: <span className="tabular">{l.ids.slice(0, 5).map((id) => AREA_BY_ID.get(id)!.code).join(' ')} …</span>,
-                done: !!rec,
+                done: areaLessonDone(l, cp),
                 next: next?.id === l.id,
-                status: rec ? (rec.placed ? t('learn.placed') : t('learn.best', { c: rec.bestCorrect, t: rec.bestTotal })) : undefined,
+                status: rec && areaLessonDone(l, cp) ? (rec.placed ? t('learn.placed') : t('learn.best', { c: rec.bestCorrect, t: rec.bestTotal })) : undefined,
               };
             })}
           />

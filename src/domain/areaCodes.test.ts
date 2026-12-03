@@ -9,6 +9,7 @@ import {
   AREA_LESSONS,
   buildAreaLesson,
   buildAreaPractice,
+  nextAreaLesson,
   checkCode,
   checkPlace,
   codeLetters,
@@ -87,7 +88,9 @@ describe('Vorwahlen: Antworten', () => {
   it('every code of a place counts (overlays)', () => {
     expect(codesOfPlace('Los Angeles, CA').length).toBeGreaterThan(3);
     for (const c of codesOfPlace('Los Angeles, CA')) expect(checkCode(ac('213'), c).verdict).toBe('right');
-    expect(checkCode(ac('601'), '471').verdict).toBe('right');
+    expect(checkCode(ac('601'), '769').verdict).toBe('right');
+    expect(checkCode(ac('662'), '471').verdict).toBe('right');
+    expect(checkCode(ac('718'), '465').verdict).toBe('right');
     const w = checkCode(ac('213'), '312');
     expect(w.verdict === 'wrong' && w.other?.place).toBe('Chicago, IL');
   });
@@ -154,6 +157,17 @@ describe('Vorwahlen: Import der Merksprüche', () => {
     const root = applyNoteImport(emptyRoot('de', 1), parseNoteImport(lines), 5);
     expect(root.courses[AREA_COURSE_ID].lessons[AREA_LESSONS[0].id]?.placed).toBe(true);
     expect(root.courses[AREA_COURSE_ID].lessons[AREA_LESSONS[1].id]).toBeUndefined();
+  });
+
+  it('a placed lesson opens again when a new code joins it; only the new code gets a card', () => {
+    const lesson = AREA_LESSONS.find((l) => l.ids.includes('ac:465'))!;
+    const others = AREA_CODES.map((a) => a.id).filter((id) => id !== 'ac:465');
+    const root = applyNoteImport(emptyRoot('de', 1), parseNoteImport(others.map((id) => `${id.slice(3)};;x`).join('\n')), 5);
+    const cp = root.courses[AREA_COURSE_ID];
+    const all = { ...cp, lessons: Object.fromEntries(AREA_LESSONS.map((l) => [l.id, { completedAt: 5, times: 0, bestCorrect: 0, bestTotal: 0, placed: true }])) };
+    expect(nextAreaLesson(all)?.id).toBe(lesson.id);
+    const intros = buildAreaLesson(lesson, cp.items, seededRng(3)).filter((t) => t.kind === 'intro');
+    expect(intros.map((t) => t.itemId)).toEqual(['ac:465']);
   });
 
   it('export reads back to the same notes and survives a reload', () => {

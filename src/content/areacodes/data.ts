@@ -1,8 +1,10 @@
 /**
  * Geografische Vorwahlen des North American Numbering Plan (USA, Kanada, Karibik und
  * US-Überseegebiete) mit dem Hauptort je Vorwahl, Schreibweise wie auf allareacodes.com.
- * Ohne Toll-Free- (8xx) und N11-Nummern. Generiert aus der Vorwahlliste des Kurses;
- * 471 (Mississippi, Overlay zu 601/769) ergänzt nach der NANP-Liste (Stand Dez. 2026).
+ * Ohne Toll-Free- (8xx) und N11-Nummern. Generiert aus der Vorwahlliste des Kurses, ergänzt um
+ * die seither in Betrieb gegangenen Overlays 465 (New York, seit 18.06.2026) und 471
+ * (Nord-Mississippi zu 662, seit 30.01.2026). Geplante Vorwahlen (273, 565, 761, 851) kommen
+ * erst dazu, wenn sie in Betrieb sind.
  */
 export const AREA_CODE_LIST: readonly (readonly [code: string, place: string])[] = [
   ['201', 'Jersey City, NJ'],
@@ -163,10 +165,11 @@ export const AREA_CODE_LIST: readonly (readonly [code: string, place: string])[]
   ['458', 'Eugene, OR'],
   ['463', 'Indianapolis, IN'],
   ['464', 'Cicero, IL'],
+  ['465', 'New York, NY'],
   ['468', 'Sherbrooke, QC'],
   ['469', 'Dallas, TX'],
   ['470', 'Atlanta, GA'],
-  ['471', 'Jackson, MS'],
+  ['471', 'Southaven, MS'],
   ['472', 'Fayetteville, NC'],
   ['473', 'Grenada'],
   ['474', 'Saskatchewan'],
