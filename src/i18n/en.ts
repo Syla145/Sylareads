@@ -810,6 +810,7 @@ export const en = {
   'ac.layerCities': 'Cities',
   'ac.fullscreen': 'Full screen',
   'ac.fullscreenClose': 'Close full screen',
+  'ac.spelling': 'Small typo, still counts. It is spelled: {place}',
 } as const;
 
 export type MessageKey = keyof typeof en;

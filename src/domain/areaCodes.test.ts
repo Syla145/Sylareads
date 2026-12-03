@@ -100,7 +100,25 @@ describe('Vorwahlen: Antworten', () => {
     const r = checkPlace(ac('213'), 'Chicago');
     expect(r.verdict).toBe('wrong');
     expect(r.verdict === 'wrong' && r.other?.place).toBe('Chicago, IL');
-    expect(checkPlace(ac('213'), 'Los Angelas').verdict).toBe('wrong');
+    expect(checkPlace(ac('213'), 'Las Vegas').verdict).toBe('wrong');
+  });
+
+  it('small spelling mistakes in a place name count (shown), the state must be right', () => {
+    const v = (code: string, input: string) => checkPlace(ac(code), input);
+    expect(v('363', 'Hemstead, NY')).toEqual({ verdict: 'right', typo: true });
+    expect(v('363', 'Hempstaed')).toEqual({ verdict: 'right', typo: true });
+    expect(v('363', 'Hempstead, New Yrok')).toEqual({ verdict: 'right', typo: true });
+    expect(v('363', 'Hemstead, NJ').verdict).toBe('wrong');
+    expect(v('213', 'Los Angelas').verdict).toBe('right');
+    expect(v('213', 'Los Angelas, CA')).toEqual({ verdict: 'right', typo: true });
+    expect(v('313', 'Detroit, MS').verdict).toBe('wrong');
+    expect(v('614', 'Columbia').verdict).toBe('wrong');
+    expect(v('503', 'Portlnd')).toEqual({ verdict: 'ambiguous', city: 'Portland' });
+    expect(v('503', 'Portlnd OR')).toEqual({ verdict: 'right', typo: true });
+    expect(v('907', 'Alsaka')).toEqual({ verdict: 'right', typo: true });
+    expect(v('907', 'AL').verdict).toBe('wrong');
+    expect(v('213', 'Los').verdict).toBe('wrong');
+    expect(v('212', 'New York, NY').verdict).toBe('right');
   });
 
   it('every code of a place counts (overlays)', () => {

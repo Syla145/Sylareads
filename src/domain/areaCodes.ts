@@ -211,7 +211,8 @@ for (const place of CODES_BY_PLACE.keys()) for (const f of placeForms(place)) PL
 export const placeOfAnswer = (input: string) => PLACE_OF_FORM.get(normPlace(input));
 
 export type AreaCheck =
-  | { verdict: 'right' }
+  /** `typo`: a small spelling mistake in a place name, still counted as right (the spelling is shown). */
+  | { verdict: 'right'; typo?: boolean }
   /** A city name that exists in several states: asked again with the state, not graded. */
   | { verdict: 'ambiguous'; city: string }
   /** Map: another area of the right state (or part of the marked area): a hint and another try, not graded. */
@@ -226,7 +227,100 @@ export function checkPlace(target: AreaCode, input: string): AreaCheck {
   const p = splitPlace(target.place);
   if (p && isAmbiguousCity(n) && [p.city, ...(CITY_ALIASES[p.city] ?? [])].some((c) => normPlace(c) === n)) return { verdict: 'ambiguous', city: p.city };
   const other = PLACE_OF_FORM.get(n);
+  if (!other) {
+    const fuzzy = fuzzyPlace(target, n);
+    if (fuzzy === 'right') return { verdict: 'right', typo: true };
+    if (fuzzy === 'ambiguous' && p) return { verdict: 'ambiguous', city: p.city };
+  }
   return { verdict: 'wrong', ...(other ? { other: { code: codesOfPlace(other)[0], place: other } } : {}) };
+}
+
+// ---------------------------------------------------------------- spelling tolerance (place names only)
+
+/** Edit distance with swapped neighbours as one step (optimal string alignment); stops above `max`. */
+export function editDistance(a: string, b: string, max = 3): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev2: number[] = [];
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, prev2[j - 2] + 1);
+      cur.push(v);
+      best = Math.min(best, v);
+    }
+    if (best > max) return max + 1;
+    prev2 = prev;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/** Allowed mistakes in a name: none up to 3 letters, one from 4, two from 9 letters (spaces not counted). */
+const tolerance = (name: string) => {
+  const len = name.replace(/ /g, '').length;
+  return len >= 9 ? 2 : len >= 4 ? 1 : 0;
+};
+
+const STATE_ABBR = new Map(Object.keys(US_CA).map((a) => [a.toLowerCase(), a]));
+const STATE_FULL = new Map(Object.entries(US_CA).map(([a, name]) => [normPlace(name), a]));
+
+/** A state written out with a small mistake, if exactly one state is that close. */
+function fuzzyState(text: string): string | undefined {
+  if (text.length < 5) return undefined;
+  const hits = [...STATE_FULL].map(([name, abbr]) => ({ abbr, d: editDistance(text, name, 2) })).filter((h) => h.d <= tolerance(text));
+  const best = Math.min(...hits.map((h) => h.d));
+  const top = hits.filter((h) => h.d === best);
+  return top.length === 1 ? top[0].abbr : undefined;
+}
+
+/** "City ST", "City State", "City" → city part and state (abbreviations exact, written-out names with tolerance). */
+function splitAnswer(n: string): { city: string; state?: string } {
+  const words = n.split(' ');
+  for (let k = Math.min(3, words.length - 1); k >= 1; k--) {
+    const tail = words.slice(-k).join(' ');
+    const city = words.slice(0, -k).join(' ');
+    const state = (k === 1 ? STATE_ABBR.get(tail) : undefined) ?? STATE_FULL.get(tail) ?? fuzzyState(tail);
+    if (state) return { city, state };
+  }
+  return { city: n };
+}
+
+/** Every city name of the course (with aliases), for the "no other place is as close" check. */
+const CITY_LIST: { norm: string; place: string; state: string }[] = [];
+for (const place of CODES_BY_PLACE.keys()) {
+  const p = splitPlace(place);
+  if (p) for (const c of [p.city, ...(CITY_ALIASES[p.city] ?? [])]) CITY_LIST.push({ norm: normPlace(c), place, state: p.state });
+}
+
+/**
+ * Small spelling mistakes in the place name count, if the answer is clearly
+ * the asked place: the state (if typed) must be right – abbreviations exactly –
+ * and no other place of the course may be as close (Columbia ≠ Columbus).
+ */
+function fuzzyPlace(target: AreaCode, n: string): 'right' | 'ambiguous' | null {
+  const p = splitPlace(target.place);
+  if (!p) {
+    // places without a state part (Alaska, Nova Scotia/PE Island …): the whole name, short forms exact
+    const forms = placeForms(target.place).filter((f) => tolerance(f) > 0);
+    const d = Math.min(...forms.map((f) => editDistance(n, f, 2)));
+    if (!forms.some((f) => editDistance(n, f, 2) === d && d <= tolerance(f))) return null;
+    for (const [form, place] of PLACE_OF_FORM) if (place !== target.place && tolerance(form) > 0 && editDistance(n, form, 2) <= d) return null;
+    return 'right';
+  }
+  const { city, state } = splitAnswer(n);
+  if (!city || (state && state !== p.state)) return null;
+  const names = [p.city, ...(CITY_ALIASES[p.city] ?? [])].map(normPlace);
+  const d = Math.min(...names.map((c) => editDistance(city, c, 2)));
+  if (!names.some((c) => editDistance(city, c, 2) === d && d <= tolerance(c))) return null;
+  for (const o of CITY_LIST) {
+    if (o.place === target.place || names.includes(o.norm) || (state && o.state !== state)) continue;
+    if (editDistance(city, o.norm, 2) <= d) return null;
+  }
+  if (!state && names.some((c) => isAmbiguousCity(c))) return 'ambiguous';
+  return 'right';
 }
 
 /** "Which code does this place have?" – every code of the place counts (overlays). */

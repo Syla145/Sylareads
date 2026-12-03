@@ -172,7 +172,8 @@ export interface CourseMap {
   projection: Record<string, unknown>;
   outline: string;
   /** Parent areas (divisions, federal districts, regions). Named here when they are no learning items. */
-  groups: (Omit<MapShape, 'box' | 'group'> & { name?: L10n; native?: string })[];
+  /** `tint`: colour class chosen so that neighbouring groups differ (map-ctint-N); without it the group index picks one of eight soft tints. */
+  groups: (Omit<MapShape, 'box' | 'group'> & { name?: L10n; native?: string; tint?: number })[];
   shapes: MapShape[];
 }
 

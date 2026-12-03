@@ -288,12 +288,13 @@ export function MapView({ index, label, marks = {}, labels = 'none', hideLabels,
         {map.shapes.map((s, i) => {
           const mark = marks[s.id];
           const gi = s.group ? groupIndex.get(s.group) ?? 0 : 0;
+          const tint = s.group ? map.groups[gi]?.tint : undefined;
           return (
             <path
               key={s.id}
               data-id={s.id}
               d={s.d}
-              className={`map-area map-tint-${gi % 8}${mark ? ` is-${mark}` : ''}${hover === s.id ? ' is-hover' : ''}`}
+              className={`map-area ${tint !== undefined ? `map-ctint-${tint}` : `map-tint-${gi % 8}`}${mark ? ` is-${mark}` : ''}${hover === s.id ? ' is-hover' : ''}`}
               strokeWidth={stroke(0.8)}
               tabIndex={onPick ? 0 : undefined}
               role={onPick ? 'button' : undefined}

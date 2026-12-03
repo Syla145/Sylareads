@@ -427,3 +427,9 @@
   height: 100%;
   max-height: none;
 }
+
+.ac-spelling {
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 0.9375rem;
+}

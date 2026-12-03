@@ -2337,6 +2337,14 @@ a.chip-streak::after {
 .map-tint-5 { fill: #383f2c; }
 .map-tint-6 { fill: #2b3e41; }
 .map-tint-7 { fill: #3f3b2b; }
+/* Neighbour-safe tints (maps whose groups carry a `tint`): neighbours never share one,
+   and the tints differ in lightness as well as hue (blue/orange), so they stay apart
+   with red-green colour blindness too. */
+.map-ctint-0 { fill: #1d2b3d; }
+.map-ctint-1 { fill: #4d3b20; }
+.map-ctint-2 { fill: #36536f; }
+.map-ctint-3 { fill: #6a5d3c; }
+.map-ctint-4 { fill: #2c4c47; }
 
 .map-svg.is-pickable .map-area {
   cursor: pointer;

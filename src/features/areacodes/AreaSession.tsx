@@ -398,6 +398,11 @@ function Feedback({ answer, picked }: { answer: AreaAnswer; picked: boolean }) {
         <CodeWithLetters code={a.code} size="m" />
         <span className="ac-feedback-place">{a.place}</span>
       </div>
+      {answer.check.verdict === 'right' && answer.check.typo && (
+        <p className="ac-spelling" role="status">
+          {t('ac.spelling', { place: a.place })}
+        </p>
+      )}
       {other && (
         <p className="muted small">
           {picked ? t('ac.youPicked', { codes: codesOfRegion(answer.input).join(', '), place: other.place }) : t('ac.youTyped', { code: other.code, place: other.place })}

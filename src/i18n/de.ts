@@ -812,4 +812,5 @@ export const de: Record<MessageKey, string> = {
   'ac.layerCities': 'Städte',
   'ac.fullscreen': 'Vollbild',
   'ac.fullscreenClose': 'Vollbild schließen',
+  'ac.spelling': 'Kleiner Tippfehler, zählt trotzdem. Geschrieben wird: {place}',
 };

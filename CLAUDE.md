@@ -10,7 +10,7 @@ Lernseite für GeoGuessr-Spieler (Schriften, Städte, Regionen, Vorwahlen). Reac
 
 ## Feste Regeln
 - Das Repo ist öffentlich. Persönliche Daten des Nutzers (z. B. seine Merksprüche) gehören nie in den Code, sondern in seinen Fortschritt (Import, Notizen).
-- Antworten werden exakt geprüft (nach Normalisierung). Tippfehler bleiben Fehler, kein Fuzzy-Matching.
+- Antworten werden exakt geprüft (nach Normalisierung). Tippfehler bleiben Fehler, kein Fuzzy-Matching. Einzige Ausnahme (Wunsch des Nutzers): Ortsnamen im Kurs „Vorwahlen“ – kleine Tippfehler zählen als richtig (mit Hinweis auf die Schreibweise), Staatskürzel und Vorwahlen bleiben exakt (`fuzzyPlace` in `src/domain/areaCodes.ts`).
 - Fortschritt nie absenken, wenn Inhalte dazukommen. Neue Lernobjekte öffnen ihre Lektion wieder (siehe Vorwahlen: `areaLessonDone`).
 
 ## Kurs „Vorwahlen“

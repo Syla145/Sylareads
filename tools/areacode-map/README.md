@@ -16,6 +16,7 @@ npx mapshaper work/filled.geojson -proj '+proj=aea +lat_1=25 +lat_2=65 +lat_0=45
 npx mapshaper work/proj_filtered.geojson -each 'A=this.area' \
   -simplify variable interval='Math.max(150, Math.min(6000, Math.sqrt(A)/60))' keep-shapes -o work/simp.geojson precision=10
 python3 tools/areacode-map/tomap.py work/simp.geojson src/content/areacodes/map.json
+python3 tools/areacode-map/tints.py work/simp.geojson src/content/areacodes/map.json   # Farben: Nachbarstaaten verschieden (4 Farben)
 ```
 
 Den Schritt zwischen `proj_full` und `proj_filtered` macht ein kurzes Skript: pro Gebiet
