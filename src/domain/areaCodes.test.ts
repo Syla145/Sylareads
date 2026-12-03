@@ -18,6 +18,7 @@ import {
   checkCode,
   checkMarked,
   checkPick,
+  countryOf,
   codesOfRegion,
   hasMap,
   regionsOf,
@@ -48,10 +49,16 @@ describe('Vorwahlen: Inhalt', () => {
     }
   });
 
-  it('lessons cover every code once, in order, about ten each', () => {
+  it('lessons cover every code once, in order, about ten each, never across a hundred', () => {
     const ids = AREA_LESSONS.flatMap((l) => l.ids);
     expect(ids).toEqual(AREA_CODES.map((a) => a.id));
-    for (const l of AREA_LESSONS) expect(l.ids.length).toBeGreaterThanOrEqual(5);
+    for (const l of AREA_LESSONS) {
+      expect(l.ids.length).toBeGreaterThanOrEqual(7);
+      expect(l.ids.length).toBeLessThanOrEqual(13);
+      expect(l.from[0]).toBe(l.to[0]);
+      expect(l.id).toBe(`ac-${l.from[0]}-${AREA_LESSONS.filter((x) => x.from[0] === l.from[0]).indexOf(l) + 1}`);
+    }
+    expect(AREA_LESSONS.map((l) => l.number)).toEqual(AREA_LESSONS.map((_, i) => i + 1));
     expect(AREA_LESSONS[0].from).toBe('201');
   });
 
@@ -258,8 +265,9 @@ describe('Vorwahlen: Karte', () => {
   it('"which code is marked?": every code that serves the whole marked area is right', () => {
     expect(checkMarked(ac('212'), '646').verdict).toBe('right');
     expect(checkMarked(ac('212'), '917').verdict).toBe('right');
-    expect(checkMarked(ac('917'), '212').verdict).toBe('wrong');
-    expect(checkMarked(ac('212'), '718').verdict).toBe('wrong');
+    expect(checkMarked(ac('917'), '212').verdict).toBe('near');
+    expect(checkMarked(ac('212'), '718').verdict).toBe('near');
+    expect(checkMarked(ac('212'), '305').verdict).toBe('wrong');
   });
 
   it('lessons ask for the map in the USA and Canada; "only map" practice skips the Caribbean', () => {
@@ -269,6 +277,29 @@ describe('Vorwahlen: Karte', () => {
     expect(all.every((t) => (t.kind === 'onMap' || t.kind === 'fromMap') && hasMap(t.itemId.slice(3)))).toBe(true);
     const typed = buildAreaPractice({}, 40, seededRng(8), '2026-12-02', undefined, true, 'type');
     expect(typed.every((t) => t.kind === 'toPlace' || t.kind === 'toCode')).toBe(true);
+  });
+
+  it('another area of the right state is a hint, not a mistake', () => {
+    expect(checkPick(ac('213'), 'acr:310')).toEqual({ verdict: 'near', other: { code: '310', place: 'Los Angeles, CA' } });
+    expect(checkPick(ac('213'), 'acr:312').verdict).toBe('wrong');
+    expect(checkMarked(ac('213'), '415')).toMatchObject({ verdict: 'near' });
+    expect(checkMarked(ac('917'), '212')).toMatchObject({ verdict: 'near', part: true });
+    expect(checkMarked(ac('213'), '312').verdict).toBe('wrong');
+    let s = startAreaSession([{ key: 'm', kind: 'onMap', itemId: 'ac:213' }]);
+    s = answerArea(s, 'acr:310');
+    expect(s.phase).toBe('answer');
+    expect(s.near).toMatchObject({ code: '310', region: 'acr:310' });
+    expect(s.answers).toHaveLength(0);
+    s = answerArea(s, 'acr:213');
+    expect(s.answers[0].result).toBe('C');
+    expect(s.near).toBeNull();
+  });
+
+  it('USA or Canada only', () => {
+    expect([countryOf('212'), countryOf('416'), countryOf('867'), countryOf('902'), countryOf('787'), countryOf('907')]).toEqual(['us', 'ca', 'ca', 'ca', 'other', 'us']);
+    const ca = buildAreaPractice({}, 60, seededRng(9), '2026-12-02', undefined, true, 'mixed', 'ca');
+    expect(ca.every((t) => countryOf(t.itemId.slice(3)) === 'ca')).toBe(true);
+    expect(new Set(ca.map((t) => t.itemId)).size).toBe(AREA_CODES.filter((a) => countryOf(a.code) === 'ca').length);
   });
 
   it('a map answer grades and credits like the typed ones', () => {

@@ -799,4 +799,11 @@ export const de: Record<MessageKey, string> = {
   'ac.modeType': 'Tippen',
   'ac.modeMap': 'Karte',
   'ac.modeMapHint': 'Nur Vorwahlen der USA und Kanadas; die Karibik hat keine Karte.',
+  'ac.nearPicked': 'Richtiger Staat, aber das ist {code} · {place}. Versuch es noch einmal.',
+  'ac.nearTyped': '{code} ({place}) liegt im richtigen Staat, aber in einem anderen Gebiet. Versuch es noch einmal.',
+  'ac.nearPart': '{code} gilt nur für einen Teil des markierten Gebiets. Gesucht ist eine Vorwahl für das ganze Gebiet.',
+  'ac.land': 'Land',
+  'ac.landAll': 'Alle',
+  'ac.landUs': 'USA',
+  'ac.landCa': 'Kanada',
 };

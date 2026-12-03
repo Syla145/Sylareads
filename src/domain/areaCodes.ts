@@ -64,27 +64,40 @@ export interface AreaLesson {
 
 const LESSON_SIZE = 10;
 
-/** Ten codes per lesson in numerical order; a short rest joins the last lesson. */
+/**
+ * About ten codes per lesson in numerical order, never across a hundred
+ * (2xx, 3xx …): each hundred is split into lessons of nearly equal size.
+ * Ids name the hundred ("ac-4-2" = second lesson of the 4xx).
+ */
 function buildLessons(): AreaLesson[] {
-  const chunks: AreaCode[][] = [];
-  for (let i = 0; i < AREA_CODES.length; i += LESSON_SIZE) chunks.push(AREA_CODES.slice(i, i + LESSON_SIZE));
-  if (chunks.length > 1 && chunks[chunks.length - 1].length < LESSON_SIZE / 2) chunks[chunks.length - 2].push(...chunks.pop()!);
-  return chunks.map((c, i) => ({ id: `ac-${i + 1}`, number: i + 1, ids: c.map((a) => a.id), from: c[0].code, to: c[c.length - 1].code }));
+  const out: AreaLesson[] = [];
+  for (const digit of [...new Set(AREA_CODES.map((a) => a.code[0]))]) {
+    const codes = AREA_CODES.filter((a) => a.code[0] === digit);
+    const n = Math.max(1, Math.round(codes.length / LESSON_SIZE));
+    let start = 0;
+    for (let k = 0; k < n; k++) {
+      const end = Math.round(((k + 1) * codes.length) / n);
+      const c = codes.slice(start, end);
+      start = end;
+      out.push({ id: `ac-${digit}-${k + 1}`, number: out.length + 1, ids: c.map((a) => a.id), from: c[0].code, to: c[c.length - 1].code });
+    }
+  }
+  return out;
 }
 
 export const AREA_LESSONS = buildLessons();
 /**
- * A lesson counts as done once it was played or placed and every code in it has
- * been met. A code added later (a new overlay) opens its lesson again; only the
- * new code gets a card there.
+ * A lesson counts as done once every code in it is learned (played in a lesson,
+ * placed or imported as known). So a code added later (a new overlay) opens its
+ * lesson again (only the new code gets a card there), and progress survives a
+ * new cut of the lessons.
  */
-export const areaLessonDone = (l: AreaLesson, cp: CourseProgress | undefined) =>
-  !!cp?.lessons[l.id] && l.ids.every((id) => (cp.items[id]?.box ?? 0) >= 1 || cp.items[id]?.intro != null);
+export const areaLessonDone = (l: AreaLesson, cp: CourseProgress | undefined) => !!cp && l.ids.every((id) => (cp.items[id]?.box ?? 0) >= 1);
 export const nextAreaLesson = (cp: CourseProgress | undefined) => AREA_LESSONS.find((l) => !areaLessonDone(l, cp));
 
 type Items = Record<string, ItemProgress | undefined>;
 
-/** Lessons by hundreds (2xx, 3xx …) for the learning path; a lesson belongs to the block of its first code. */
+/** Lessons by hundreds (2xx, 3xx …) for the learning path. */
 export const AREA_BLOCKS: { digit: string; lessons: AreaLesson[] }[] = [...new Set(AREA_LESSONS.map((l) => l.from[0]))].map((digit) => ({
   digit,
   lessons: AREA_LESSONS.filter((l) => l.from[0] === digit),
@@ -158,6 +171,9 @@ const splitPlace = (place: string) => {
   return m ? { city: m[1], state: m[2] } : null;
 };
 
+/** State or province of a place ("CA"; places without a state part stand for themselves, e.g. "Alaska"). */
+export const stateOfPlace = (place: string) => splitPlace(place)?.state ?? place;
+
 const CITY_STATES = new Map<string, Set<string>>();
 for (const a of AREA_CODES) {
   const p = splitPlace(a.place);
@@ -198,6 +214,8 @@ export type AreaCheck =
   | { verdict: 'right' }
   /** A city name that exists in several states: asked again with the state, not graded. */
   | { verdict: 'ambiguous'; city: string }
+  /** Map: another area of the right state (or part of the marked area): a hint and another try, not graded. */
+  | { verdict: 'near'; other: { code: string; place: string }; part?: boolean }
   | { verdict: 'wrong'; /** What the typed answer is instead (another place or code). */ other?: { code: string; place: string } };
 
 /** "Which place has this code?" – exact after normalisation; the state may be left out where the city is unique. */
@@ -219,19 +237,31 @@ export function checkCode(target: AreaCode, input: string): AreaCheck {
   return { verdict: 'wrong', ...(other ? { other: { code, place: other.place } } : {}) };
 }
 
-/** "Where is this code?" – a click on any region of the code is right. */
+/** "Where is this code?" – a click on any region of the code is right; another area of the same state gets a hint. */
 export function checkPick(target: AreaCode, regionId: string): AreaCheck {
   if (regionsOf(target.code).includes(regionId)) return { verdict: 'right' };
   const code = codesOfRegion(regionId)[0];
-  return { verdict: 'wrong', ...(code ? { other: { code, place: AREA_BY_CODE.get(code)!.place } } : {}) };
+  if (!code) return { verdict: 'wrong' };
+  const other = { code: regionId.slice(4), place: AREA_BY_CODE.get(code)!.place };
+  if (stateOfPlace(other.place) === stateOfPlace(target.place)) return { verdict: 'near', other };
+  return { verdict: 'wrong', other };
 }
 
-/** "Which code is marked?" – every code that serves the whole marked area is right. */
+/**
+ * "Which code is marked?" – every code that serves the whole marked area is
+ * right; a code of the same state, or one that serves only part of the area,
+ * gets a hint.
+ */
 export function checkMarked(target: AreaCode, input: string): AreaCheck {
   const code = input.replace(/\D/g, '');
-  if (AREA_BY_CODE.has(code) && covers(code, regionsOf(target.code))) return { verdict: 'right' };
-  const other = AREA_BY_CODE.get(code);
-  return { verdict: 'wrong', ...(other ? { other: { code, place: other.place } } : {}) };
+  const marked = regionsOf(target.code);
+  if (AREA_BY_CODE.has(code) && covers(code, marked)) return { verdict: 'right' };
+  const o = AREA_BY_CODE.get(code);
+  if (!o) return { verdict: 'wrong' };
+  const other = { code, place: o.place };
+  if (regionsOf(code).some((r) => marked.includes(r))) return { verdict: 'near', other, part: true };
+  if (hasMap(code) && stateOfPlace(o.place) === stateOfPlace(target.place)) return { verdict: 'near', other };
+  return { verdict: 'wrong', other };
 }
 
 // ---------------------------------------------------------------- tasks
@@ -258,6 +288,19 @@ const codeOf = (id: string) => AREA_BY_ID.get(id)!.code;
 
 /** The same question again (new key), for re-asking after a mistake. */
 export const retaskArea = (t: GradedAreaTask): GradedAreaTask => MAKE[t.kind](t.itemId);
+
+/** Country of a code: USA, Canada, or another place of the plan (Caribbean, US territories). */
+const CANADA = new Set(['AB', 'BC', 'MB', 'NB', 'ON', 'QC', 'SK', 'Manitoba', 'New Brunswick', 'Saskatchewan', 'Newfoundland/Labrador', 'Nova Scotia/PE Island', 'Northern Canada']);
+export type Country = 'us' | 'ca' | 'other';
+export const countryOf = (code: string): Country => {
+  const a = AREA_BY_CODE.get(code);
+  if (!a || !hasMap(code)) return 'other';
+  return CANADA.has(stateOfPlace(a.place)) ? 'ca' : 'us';
+};
+/** Which codes a round draws from: all, only the USA or only Canada. */
+export const LANDS = ['all', 'us', 'ca'] as const;
+export type Land = (typeof LANDS)[number];
+export const inLand = (code: string, land: Land) => land === 'all' || countryOf(code) === land;
 
 /** Which tasks a practice round uses: typing and map mixed, only typing, only the map. */
 export const TASK_MODES = ['mixed', 'type', 'map'] as const;
@@ -299,12 +342,13 @@ export const learnedAreaIds = (items: Items) => AREA_CODES.filter((a) => (items[
 /**
  * Practice: learned codes by SRS priority (due and weak first), each once,
  * in a random direction. `only` limits it to these codes (e.g. the mistakes);
- * `everything` takes all codes, also those never learned (due ones still first).
+ * `everything` takes all codes, also those never learned (due ones still first);
+ * `land` limits the round to the USA or Canada.
  */
-export function buildAreaPractice(items: Items, count: number, rng: Rng, today = dayKey(), only?: string[], everything = false, mode: TaskMode = 'mixed'): GradedAreaTask[] {
+export function buildAreaPractice(items: Items, count: number, rng: Rng, today = dayKey(), only?: string[], everything = false, mode: TaskMode = 'mixed', land: Land = 'all'): GradedAreaTask[] {
   const base = only?.length ? only.filter((id) => AREA_BY_ID.has(id)) : everything ? AREA_CODES.map((a) => a.id) : learnedAreaIds(items);
   // "only the map": codes without a map (Caribbean) stay out
-  const pool = mode === 'map' ? base.filter((id) => hasMap(codeOf(id))) : base;
+  const pool = base.filter((id) => (mode !== 'map' || hasMap(codeOf(id))) && (only?.length || inLand(codeOf(id), land)));
   if (!pool.length) return [];
   const score = (id: string) => priority(items[id], today, isWeak(items[id]), rng()) + (isDue(items[id], today) ? 1 : 0);
   const ranked = [...pool].sort((a, b) => score(b) - score(a));
@@ -340,11 +384,13 @@ export interface AreaSessionState {
   reasked: string[];
   /** City name that needs its state (shown under the input, not graded). */
   ambiguous: string | null;
+  /** Map: last try was another area of the right state (hint, not graded); `region` = the clicked area. */
+  near: { code: string; place: string; part?: boolean; region?: string } | null;
   plannedGraded: number;
 }
 
 export function startAreaSession(tasks: AreaTask[]): AreaSessionState {
-  return { tasks, index: 0, phase: tasks.length ? 'answer' : 'done', answers: [], first: {}, reasked: [], ambiguous: null, plannedGraded: tasks.filter((t) => t.kind !== 'intro').length };
+  return { tasks, index: 0, phase: tasks.length ? 'answer' : 'done', answers: [], first: {}, reasked: [], ambiguous: null, near: null, plannedGraded: tasks.filter((t) => t.kind !== 'intro').length };
 }
 
 /**
@@ -359,7 +405,8 @@ export function answerArea(s: AreaSessionState, input: string, met: (id: string)
   const target = AREA_BY_ID.get(task.itemId)!;
   const check =
     task.kind === 'toPlace' ? checkPlace(target, input) : task.kind === 'toCode' ? checkCode(target, input) : task.kind === 'onMap' ? checkPick(target, input) : checkMarked(target, input);
-  if (check.verdict === 'ambiguous') return { ...s, ambiguous: check.city };
+  if (check.verdict === 'ambiguous') return { ...s, ambiguous: check.city, near: null };
+  if (check.verdict === 'near') return { ...s, ambiguous: null, near: { ...check.other, part: check.part, region: task.kind === 'onMap' ? input : undefined } };
   const result: Result = check.verdict === 'right' ? 'C' : 'W';
   const typed = areaId(input.replace(/\D/g, ''));
   const typesCode = task.kind === 'toCode' || task.kind === 'fromMap';
@@ -368,6 +415,7 @@ export function answerArea(s: AreaSessionState, input: string, met: (id: string)
     ...s,
     phase: 'feedback',
     ambiguous: null,
+    near: null,
     answers: [...s.answers, { itemId, askedId: task.itemId, result, input, check }],
     first: s.first[itemId] ? s.first : { ...s.first, [itemId]: result },
   };
@@ -382,7 +430,7 @@ export function answerArea(s: AreaSessionState, input: string, met: (id: string)
 
 export function nextArea(s: AreaSessionState): AreaSessionState {
   const index = s.index + 1;
-  return { ...s, index, phase: index >= s.tasks.length ? 'done' : 'answer', ambiguous: null };
+  return { ...s, index, phase: index >= s.tasks.length ? 'done' : 'answer', ambiguous: null, near: null };
 }
 
 export function areaScore(s: AreaSessionState): { correct: number; total: number } {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type WheelEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { CourseIndex } from '../../domain/courseIndex';
 import type { MapLabels } from '../../domain/progress';
 import type { MapShape, PlaceItem } from '../../domain/types';
@@ -103,11 +103,21 @@ export function MapView({ index, label, marks = {}, labels = 'none', hideLabels,
     [clamp, full],
   );
 
-  const onWheel = (e: WheelEvent<SVGSVGElement>) => {
+  // Wheel zoom: a native listener (React's is passive), so the page does not scroll along.
+  const wheelRef = useRef<(e: globalThis.WheelEvent) => void>(() => {});
+  wheelRef.current = (e) => {
     if (!zoomable) return;
     e.preventDefault();
-    zoomAt(Math.pow(1.0018, -e.deltaY), toMap(e.clientX, e.clientY));
+    const step = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+    zoomAt(Math.pow(1.0018, -step), toMap(e.clientX, e.clientY));
   };
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el || !zoomable) return;
+    const onWheel = (e: globalThis.WheelEvent) => wheelRef.current(e);
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [zoomable]);
 
   const onPointerDown = (e: PointerEvent<SVGSVGElement>) => {
     if (!zoomable) return;
@@ -214,7 +224,6 @@ export function MapView({ index, label, marks = {}, labels = 'none', hideLabels,
         viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
         role="group"
         aria-label={label}
-        onWheel={onWheel}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

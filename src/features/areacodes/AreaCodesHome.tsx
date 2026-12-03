@@ -14,6 +14,9 @@ import {
   exportNotesCsv,
   hasMap,
   TASK_MODES,
+  inLand,
+  LANDS,
+  type Land,
   type TaskMode,
   mostWrongAreas,
   nextAreaLesson,
@@ -26,7 +29,8 @@ import {
   summarizeImport,
   type NoteImport,
 } from '../../domain/areaCodes';
-import { masteryState } from '../../domain/srs';
+import { isDue, masteryState } from '../../domain/srs';
+import { dayKey } from '../../domain/dates';
 import { useT } from '../../i18n';
 import { useProgress } from '../../store/progressStore';
 import { Button, Card, MasteryLegend, Modal, ProgressBar, StateDot } from '../../ui/primitives';
@@ -77,8 +81,12 @@ export default function AreaCodesHome() {
   const [round, setRound] = usePref<RoundSize>('sylareads.areacodes.round', ROUND_SIZES, '20');
   const [pool, setPool] = usePref<(typeof PRACTICE_POOLS)[number]>('sylareads.areacodes.pool', PRACTICE_POOLS, 'learned');
   const [mode, setMode] = usePref<TaskMode>('sylareads.areacodes.mode', TASK_MODES, 'mixed');
-  const inMode = (a: (typeof AREA_CODES)[number]) => mode !== 'map' || hasMap(a.code);
-  const poolSize = AREA_CODES.filter((a) => inMode(a) && (pool === 'all' || (items[a.id]?.box ?? 0) >= 1)).length;
+  const [land, setLand] = usePref<Land>('sylareads.areacodes.land', LANDS, 'all');
+  const fits = (a: (typeof AREA_CODES)[number]) => (mode !== 'map' || hasMap(a.code)) && inLand(a.code, land);
+  const poolSize = AREA_CODES.filter((a) => fits(a) && (pool === 'all' || (items[a.id]?.box ?? 0) >= 1)).length;
+  const landCount = (l: Land, learned: boolean) => AREA_CODES.filter((a) => inLand(a.code, l) && (!learned || (items[a.id]?.box ?? 0) >= 1)).length;
+  const dueHere = AREA_CODES.filter((a) => fits(a) && isDue(items[a.id], dayKey())).length;
+  const query = `n=${round}&mode=${mode}&land=${land}`;
   const [region, setRegion] = useState<string | null>(null);
   const practiceCount = Math.min(roundCount(round, poolSize), poolSize);
 
@@ -98,13 +106,8 @@ export default function AreaCodesHome() {
             {due > 0 && <> · <strong className="accent">{t('ac.due', { n: due })}</strong></>}
           </p>
           <div className="actions">
-            {due > 0 && (
-              <Button variant="primary" onClick={() => navigate(`/areacodes/practice?n=${round}&pool=due&mode=${mode}`)}>
-                {t('ac.review')} ({Math.min(roundCount(round, due), due)})
-              </Button>
-            )}
             {next && (
-              <Button variant={due > 0 ? 'secondary' : 'primary'} onClick={() => navigate(`/areacodes/lesson/${next.id}`)}>
+              <Button variant="primary" onClick={() => navigate(`/areacodes/lesson/${next.id}`)}>
                 {started ? t('home.continue') : t('ac.startHere')}
               </Button>
             )}
@@ -113,11 +116,19 @@ export default function AreaCodesHome() {
 
         <Card className="ac-practice">
           <h2 className="card-label">{t('home.practice')}</h2>
+          <div className="ltoggle" role="radiogroup" aria-label={t('ac.land')}>
+            <span className="ltoggle-label">{t('ac.land')}</span>
+            {LANDS.map((o) => (
+              <button key={o} type="button" role="radio" aria-checked={land === o} className={`ltoggle-btn${land === o ? ' is-on' : ''}`} onClick={() => setLand(o)}>
+                {o === 'all' ? t('ac.landAll') : o === 'us' ? t('ac.landUs') : t('ac.landCa')}
+              </button>
+            ))}
+          </div>
           <div className="ltoggle" role="radiogroup" aria-label={t('ac.pool')}>
             <span className="ltoggle-label">{t('ac.pool')}</span>
             {PRACTICE_POOLS.map((o) => (
               <button key={o} type="button" role="radio" aria-checked={pool === o} className={`ltoggle-btn${pool === o ? ' is-on' : ''}`} onClick={() => setPool(o)}>
-                {o === 'all' ? t('ac.poolAll', { n: total }) : t('ac.poolLearned', { n: started })}
+                {o === 'all' ? t('ac.poolAll', { n: landCount(land, false) }) : t('ac.poolLearned', { n: landCount(land, true) })}
               </button>
             ))}
           </div>
@@ -140,7 +151,12 @@ export default function AreaCodesHome() {
           {pool === 'all' && <p className="muted small">{t('ac.poolAllHint')}</p>}
           {mode === 'map' && <p className="muted small">{t('ac.modeMapHint')}</p>}
           <div className="actions">
-            <Button variant={due > 0 || next ? 'secondary' : 'primary'} disabled={pool === 'learned' && started === 0} onClick={() => navigate(`/areacodes/practice?n=${round}&pool=${pool}&mode=${mode}`)}>
+            {dueHere > 0 && (
+              <Button variant="primary" onClick={() => navigate(`/areacodes/practice?${query}&pool=due`)}>
+                {t('ac.review')} ({Math.min(roundCount(round, dueHere), dueHere)})
+              </Button>
+            )}
+            <Button variant={dueHere > 0 ? 'secondary' : 'primary'} disabled={pool === 'learned' && started === 0} onClick={() => navigate(`/areacodes/practice?${query}&pool=${pool}`)}>
               {poolSize > 0 ? t('ac.practiceGo', { n: practiceCount }) : t('home.practice')}
             </Button>
           </div>
@@ -181,7 +197,7 @@ export default function AreaCodesHome() {
                     preview: <span className="tabular">{l.ids.slice(0, 5).map((id) => AREA_BY_ID.get(id)!.code).join(' ')} …</span>,
                     done,
                     next: next?.id === l.id,
-                    status: rec && done ? (rec.placed ? t('learn.placed') : t('learn.best', { c: rec.bestCorrect, t: rec.bestTotal })) : undefined,
+                    status: done ? (!rec || rec.placed ? t('learn.placed') : t('learn.best', { c: rec.bestCorrect, t: rec.bestTotal })) : undefined,
                   };
                 })}
               />

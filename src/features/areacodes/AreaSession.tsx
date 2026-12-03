@@ -3,6 +3,8 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import { UnlockedList } from '../achievements/AchievementParts';
 import { RewardsList } from '../streak/StreakParts';
 import { levelFromXp } from '../../domain/gamification';
+import { dayKey } from '../../domain/dates';
+import { isDue } from '../../domain/srs';
 import type { ProgressRoot } from '../../domain/progress';
 import {
   answerArea,
@@ -10,18 +12,20 @@ import {
   AREA_CODES,
   AREA_COURSE_ID,
   AREA_LESSONS,
-  areaDue,
   areaScore,
   codesOfPlace,
   codesOfRegion,
   regionsOf,
   type GradedAreaTask,
   TASK_MODES,
+  hasMap,
+  inLand,
+  LANDS,
+  type Land,
   type TaskMode,
   roundCount,
   buildAreaLesson,
   buildAreaPractice,
-  learnedAreaIds,
   nextArea,
   nextAreaLesson,
   solidNewAreas,
@@ -87,10 +91,13 @@ function AreaSession() {
     const ids = (params.get('ids') ?? '').split(',').filter(Boolean);
     // pool: due (review), learned or all codes
     const pool = params.get('pool') ?? 'due';
-    const available = pool === 'all' ? AREA_CODES.length : pool === 'learned' ? learnedAreaIds(items).length : areaDue(items);
-    const count = ids.length ? Math.min(20, Math.max(8, ids.length * 2)) : roundCount(params.get('n'), available);
     const mode = (TASK_MODES as readonly string[]).includes(params.get('mode') ?? '') ? (params.get('mode') as TaskMode) : 'mixed';
-    return { lesson: undefined, tasks: buildAreaPractice(items, count, Math.random, undefined, ids, pool === 'all', mode) };
+    const land = (LANDS as readonly string[]).includes(params.get('land') ?? '') ? (params.get('land') as Land) : 'all';
+    const today = dayKey();
+    const fits = (a: (typeof AREA_CODES)[number]) => inLand(a.code, land) && (mode !== 'map' || hasMap(a.code));
+    const available = AREA_CODES.filter((a) => fits(a) && (pool === 'all' || (pool === 'learned' ? (items[a.id]?.box ?? 0) >= 1 : isDue(items[a.id], today)))).length;
+    const count = ids.length ? Math.min(20, Math.max(8, ids.length * 2)) : roundCount(params.get('n'), available);
+    return { lesson: undefined, tasks: buildAreaPractice(items, count, Math.random, today, ids, pool === 'all', mode, land) };
     // built once per session
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -227,6 +234,7 @@ function AreaRunner({ tasks, lesson, onDone, onQuit }: { tasks: AreaTask[]; less
   // Map marks: the asked area (marked question), and after the answer the right area(s) and a wrong click.
   const mapMarks: Record<string, Mark> = {};
   if (task.kind === 'fromMap' && !feedback) for (const r of targetRegions) mapMarks[r] = 'target';
+  if (!feedback && state.near?.region) mapMarks[state.near.region] = 'selected';
   if (feedback) {
     for (const r of targetRegions) mapMarks[r] = 'correct';
     if (task.kind === 'onMap' && last?.result === 'W') mapMarks[last.input] = 'wrong';
@@ -273,6 +281,7 @@ function AreaRunner({ tasks, lesson, onDone, onQuit }: { tasks: AreaTask[]; less
                 <div className="task-map">
                   <AreaMapView marks={mapMarks} onPick={feedback ? undefined : (id) => submit(undefined, id)} />
                 </div>
+                {state.near && <NearHint near={state.near} picked />}
               </>
             )}
             {task.kind === 'fromMap' && (
@@ -310,6 +319,7 @@ function AreaRunner({ tasks, lesson, onDone, onQuit }: { tasks: AreaTask[]; less
                   maxLength={askCode ? 6 : 80}
                   autoFocus={task.kind !== 'fromMap' || !coarsePointer}
                 />
+                {state.near && <NearHint near={state.near} picked={false} />}
                 {state.ambiguous && (
                   <p className="ac-ambiguous" role="status">
                     {t('ac.ambiguous', { city: state.ambiguous })}
@@ -344,6 +354,21 @@ function AreaRunner({ tasks, lesson, onDone, onQuit }: { tasks: AreaTask[]; less
 
       <QuitDialog kind={lesson ? 'lesson' : 'practice'} open={quitOpen} onStay={() => setQuitOpen(false)} onQuit={() => leave(onQuit)} />
     </div>
+  );
+}
+
+/** Map answer in the right state but another area: a hint, then another try. */
+function NearHint({ near, picked }: { near: NonNullable<AreaSessionState['near']>; picked: boolean }) {
+  const t = useT();
+  const text = near.part
+    ? t('ac.nearPart', { code: near.code })
+    : picked
+      ? t('ac.nearPicked', { code: near.code, place: near.place })
+      : t('ac.nearTyped', { code: near.code, place: near.place });
+  return (
+    <p className="ac-ambiguous" role="status">
+      {text}
+    </p>
   );
 }
 

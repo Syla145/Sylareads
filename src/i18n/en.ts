@@ -797,6 +797,13 @@ export const en = {
   'ac.modeType': 'Typing',
   'ac.modeMap': 'Map',
   'ac.modeMapHint': 'USA and Canada only; the Caribbean has no map.',
+  'ac.nearPicked': 'Right state, but that is {code} · {place}. Try again.',
+  'ac.nearTyped': '{code} ({place}) is in the right state but another area. Try again.',
+  'ac.nearPart': '{code} serves only part of the marked area. Look for a code for the whole area.',
+  'ac.land': 'Country',
+  'ac.landAll': 'All',
+  'ac.landUs': 'USA',
+  'ac.landCa': 'Canada',
 } as const;
 
 export type MessageKey = keyof typeof en;
