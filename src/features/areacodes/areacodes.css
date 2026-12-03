@@ -254,3 +254,74 @@
 .ac-same {
   margin: 0;
 }
+
+/* ---------- Learning path blocks (h3 under the "Lektionen" heading) ---------- */
+.ac-lessons {
+  display: grid;
+  gap: var(--s-4);
+}
+
+.ac-lessons .way-milestone h3 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--sign-line);
+}
+
+/* ---------- Overlay hint in "place → code" ---------- */
+.ac-question-hint {
+  display: block;
+  margin-top: var(--s-2);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+/* ---------- Most often wrong ---------- */
+.ac-worst {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.ac-worst-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.ac-worst-item {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: 40px;
+  padding: var(--s-1) var(--s-2);
+  text-align: left;
+  border-radius: var(--r-md);
+}
+
+@media (hover: hover) {
+  .ac-worst-item:hover {
+    background: var(--surface-2);
+  }
+}
+
+.ac-worst-code {
+  font-weight: 650;
+}
+
+.ac-worst-place {
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ac-worst-n {
+  color: var(--error);
+  font-size: 0.875rem;
+  font-weight: 600;
+}

@@ -9,7 +9,10 @@ import {
   AREA_BY_ID,
   AREA_COURSE_ID,
   AREA_LESSONS,
+  areaDue,
   areaScore,
+  codesOfPlace,
+  roundCount,
   buildAreaLesson,
   buildAreaPractice,
   nextArea,
@@ -63,7 +66,8 @@ function AreaSession() {
     const lesson = lessonId ? AREA_LESSONS.find((l) => l.id === lessonId) : undefined;
     if (lesson) return { lesson, tasks: buildAreaLesson(lesson, items, Math.random) };
     const ids = (params.get('ids') ?? '').split(',').filter(Boolean);
-    return { lesson: undefined, tasks: buildAreaPractice(items, ids.length ? Math.min(20, Math.max(8, ids.length * 2)) : 20, Math.random, undefined, ids) };
+    const count = ids.length ? Math.min(20, Math.max(8, ids.length * 2)) : roundCount(params.get('n'), areaDue(items));
+    return { lesson: undefined, tasks: buildAreaPractice(items, count, Math.random, undefined, ids) };
     // built once per session
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -136,7 +140,8 @@ function AreaRunner({ tasks, lesson, onDone, onQuit }: { tasks: AreaTask[]; less
       const s = stateRef.current;
       const tk = s.tasks[s.index];
       if (!tk || tk.kind === 'intro' || s.phase !== 'answer') return;
-      const after = answerArea(s, input);
+      const items = useProgress.getState().root.courses[AREA_COURSE_ID]?.items ?? {};
+      const after = answerArea(s, input, (id) => (items[id]?.box ?? 0) >= 1 || items[id]?.intro != null);
       if (after === s) return;
       if (after.phase === 'feedback') {
         const a = after.answers[after.answers.length - 1];
@@ -222,7 +227,10 @@ function AreaRunner({ tasks, lesson, onDone, onQuit }: { tasks: AreaTask[]; less
           <>
             <p className="task-prompt">{askCode ? t('ac.askCode') : t('ac.askPlace')}</p>
             {/* The question shows only the code or only the place – never the Merkspruch. */}
-            <div className="ac-question">{askCode ? <span className="ac-question-place">{target.place}</span> : <span className="ac-question-code tabular">{target.code}</span>}</div>
+            <div className="ac-question">{askCode ? <span className="ac-question-place">
+                  {target.place}
+                  {codesOfPlace(target.place).length > 1 && <span className="ac-question-hint">{t('ac.oneOf', { n: codesOfPlace(target.place).length })}</span>}
+                </span> : <span className="ac-question-code tabular">{target.code}</span>}</div>
             <form className="answer" onSubmit={submit}>
               <input
                 className={`answer-input${feedback ? (last?.result === 'C' ? ' is-correct' : ' is-wrong') : ''}`}

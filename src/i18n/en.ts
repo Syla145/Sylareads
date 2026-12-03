@@ -771,6 +771,14 @@ export const en = {
   'ac.import.done': 'Imported: {notes} mnemonics, {known} area codes as known.',
   'ac.import.export': 'Save my mnemonics as a file',
   'ac.withNote': 'with mnemonic',
+  'ac.oneOf': 'one of {n} area codes',
+  'ac.round': 'Round size',
+  'ac.roundAll': 'All due',
+  'ac.block': 'Area codes {d}00–{d}99',
+  'ac.worst': 'Most often wrong',
+  'ac.worstHint': 'Counts the first answer in each round.',
+  'ac.worstCount': 'wrong {n}×',
+  'ac.worstPractise': 'Practise these',
 } as const;
 
 export type MessageKey = keyof typeof en;

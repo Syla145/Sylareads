@@ -1,0 +1,1 @@
+function e(e,t){let n=[];for(let r=0;r<e.length;r+=t)n.push(e.slice(r,r+t));if(n.length>1&&n[n.length-1].length<4){let e=n.pop();n[n.length-1].push(...e)}return n}var t=e=>[...e].sort((e,t)=>e.tier-t.tier),n=(e,t)=>e.map(e=>t[e.id]?{...e,coords:t[e.id]}:e);export{t as n,e as r,n as t};

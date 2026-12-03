@@ -773,4 +773,12 @@ export const de: Record<MessageKey, string> = {
   'ac.import.done': 'Importiert: {notes} Merksprüche, {known} Vorwahlen als bekannt.',
   'ac.import.export': 'Meine Merksprüche als Datei sichern',
   'ac.withNote': 'mit Merkspruch',
+  'ac.oneOf': 'eine von {n} Vorwahlen',
+  'ac.round': 'Rundengröße',
+  'ac.roundAll': 'Alle fälligen',
+  'ac.block': 'Vorwahlen {d}00–{d}99',
+  'ac.worst': 'Am häufigsten falsch',
+  'ac.worstHint': 'Gezählt wird die erste Antwort pro Runde.',
+  'ac.worstCount': '{n}× falsch',
+  'ac.worstPractise': 'Diese üben',
 };

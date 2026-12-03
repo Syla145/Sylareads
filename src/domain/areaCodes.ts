@@ -71,6 +71,26 @@ export const nextAreaLesson = (cp: CourseProgress | undefined) => AREA_LESSONS.f
 
 type Items = Record<string, ItemProgress | undefined>;
 
+/** Lessons by hundreds (2xx, 3xx …) for the learning path; a lesson belongs to the block of its first code. */
+export const AREA_BLOCKS: { digit: string; lessons: AreaLesson[] }[] = [...new Set(AREA_LESSONS.map((l) => l.from[0]))].map((digit) => ({
+  digit,
+  lessons: AREA_LESSONS.filter((l) => l.from[0] === digit),
+}));
+
+/** Codes answered wrong most often (first answers per session, as counted by SRS), at most `limit`. */
+export function mostWrongAreas(items: Items, limit = 12): { id: string; wrong: number; seen: number }[] {
+  return AREA_CODES.map((a) => ({ id: a.id, wrong: items[a.id]?.wrong ?? 0, seen: items[a.id]?.seen ?? 0, last: items[a.id]?.last ?? 0 }))
+    .filter((x) => x.wrong > 0)
+    .sort((a, b) => b.wrong - a.wrong || b.wrong / Math.max(1, b.seen) - a.wrong / Math.max(1, a.seen) || b.last - a.last)
+    .slice(0, limit)
+    .map(({ id, wrong, seen }) => ({ id, wrong, seen }));
+}
+
+export const ROUND_SIZES = ['20', '50', 'all'] as const;
+export type RoundSize = (typeof ROUND_SIZES)[number];
+/** Number of tasks for a review round: 20, 50 or every due code (at least 20 when nothing is due). */
+export const roundCount = (size: string | null, due: number) => (size === 'all' ? (due > 0 ? due : 20) : size === '50' ? 50 : 20);
+
 /** Codes known reliably (box ≥ 3), started (box ≥ 1) and due today. */
 export const areaKnown = (items: Items) => AREA_CODES.filter((a) => (items[a.id]?.box ?? 0) >= 3).length;
 export const areaStarted = (items: Items) => AREA_CODES.filter((a) => (items[a.id]?.box ?? 0) >= 1).length;
@@ -242,7 +262,9 @@ export function buildAreaPractice(items: Items, count: number, rng: Rng, today =
 // ---------------------------------------------------------------- session engine
 
 export interface AreaAnswer {
+  /** The code the answer counts for: the asked one, or the overlay code typed for its place. */
   itemId: string;
+  askedId: string;
   result: Result;
   input: string;
   check: AreaCheck;
@@ -265,20 +287,26 @@ export function startAreaSession(tasks: AreaTask[]): AreaSessionState {
   return { tasks, index: 0, phase: tasks.length ? 'answer' : 'done', answers: [], first: {}, reasked: [], ambiguous: null, plannedGraded: tasks.filter((t) => t.kind !== 'intro').length };
 }
 
-/** Grades the typed answer. A wrong answer comes back once, three tasks later. */
-export function answerArea(s: AreaSessionState, input: string): AreaSessionState {
+/**
+ * Grades the typed answer. A wrong answer comes back once, three tasks later.
+ * "Place → code": another code of the same place is right and counts for that
+ * code (if it was met already, `met`), not for the asked one.
+ */
+export function answerArea(s: AreaSessionState, input: string, met: (id: string) => boolean = () => true): AreaSessionState {
   const task = s.tasks[s.index];
   if (!task || task.kind === 'intro' || s.phase !== 'answer' || !input.trim()) return s;
   const target = AREA_BY_ID.get(task.itemId)!;
   const check = task.kind === 'toPlace' ? checkPlace(target, input) : checkCode(target, input);
   if (check.verdict === 'ambiguous') return { ...s, ambiguous: check.city };
   const result: Result = check.verdict === 'right' ? 'C' : 'W';
+  const typed = areaId(input.replace(/\D/g, ''));
+  const itemId = task.kind === 'toCode' && result === 'C' && typed !== task.itemId && met(typed) ? typed : task.itemId;
   const next: AreaSessionState = {
     ...s,
     phase: 'feedback',
     ambiguous: null,
-    answers: [...s.answers, { itemId: task.itemId, result, input, check }],
-    first: s.first[task.itemId] ? s.first : { ...s.first, [task.itemId]: result },
+    answers: [...s.answers, { itemId, askedId: task.itemId, result, input, check }],
+    first: s.first[itemId] ? s.first : { ...s.first, [itemId]: result },
   };
   if (result === 'W' && !s.reasked.includes(`${task.kind}:${task.itemId}`)) {
     const tasks = [...s.tasks];

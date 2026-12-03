@@ -8,7 +8,10 @@ import {
   AREA_COURSE_ID,
   AREA_LESSONS,
   buildAreaLesson,
+  AREA_BLOCKS,
   buildAreaPractice,
+  mostWrongAreas,
+  roundCount,
   nextAreaLesson,
   checkCode,
   checkPlace,
@@ -116,6 +119,37 @@ describe('Vorwahlen: Sitzung', () => {
     expect(s.phase).toBe('feedback');
     expect(s.answers[0].result).toBe('W');
     expect(s.tasks.filter((t) => t.itemId === id)).toHaveLength(2);
+  });
+
+  it('"place → code": another code of the place counts for that code, if it was met', () => {
+    const start = () => startAreaSession([{ key: 'a', kind: 'toCode', itemId: 'ac:917' }]);
+    const s = answerArea(start(), '212');
+    expect(s.answers[0]).toMatchObject({ itemId: 'ac:212', askedId: 'ac:917', result: 'C' });
+    expect(s.first).toEqual({ 'ac:212': 'C' });
+    expect(answerArea(start(), '212', () => false).answers[0].itemId).toBe('ac:917');
+    expect(answerArea(start(), '312').answers[0]).toMatchObject({ itemId: 'ac:917', result: 'W' });
+  });
+
+  it('round size: 20, 50 or every due code', () => {
+    expect(roundCount('20', 170)).toBe(20);
+    expect(roundCount('50', 170)).toBe(50);
+    expect(roundCount('all', 170)).toBe(170);
+    expect(roundCount('all', 0)).toBe(20);
+    expect(roundCount(null, 5)).toBe(20);
+    const root = applyNoteImport(emptyRoot('de', 1), parseNoteImport(AREA_CODES.slice(0, 60).map((a) => `${a.code};;x`).join('\n')), Date.UTC(2026, 11, 2));
+    const tasks = buildAreaPractice(root.courses[AREA_COURSE_ID].items, 60, seededRng(4), '2026-12-02');
+    expect(new Set(tasks.map((t) => t.itemId)).size).toBe(60);
+  });
+
+  it('most often wrong: by wrong answers, then by share', () => {
+    const p = (wrong: number, seen: number) => ({ box: 1, due: null, last: 1, intro: 1, seen, ok: seen - wrong, retry: 0, wrong, lapses: wrong, streak: 0, promotedDay: null, days: 0, lastOkDay: null, recent: '' });
+    const list = mostWrongAreas({ 'ac:201': p(2, 10), 'ac:202': p(4, 9), 'ac:203': p(2, 3), 'ac:204': p(0, 5) });
+    expect(list.map((x) => x.id)).toEqual(['ac:202', 'ac:203', 'ac:201']);
+  });
+
+  it('learning path blocks by hundreds keep every lesson once', () => {
+    expect(AREA_BLOCKS.map((b) => b.digit)).toEqual(['2', '3', '4', '5', '6', '7', '8', '9']);
+    expect(AREA_BLOCKS.flatMap((b) => b.lessons)).toEqual(AREA_LESSONS);
   });
 
   it('practice takes due codes first', () => {

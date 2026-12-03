@@ -3,16 +3,21 @@ import { useNavigate } from 'react-router-dom';
 import {
   AREA_BY_ID,
   AREA_CODES,
+  AREA_BLOCKS,
   AREA_COURSE_ID,
-  AREA_LESSONS,
+  type AreaLesson,
   areaDue,
   areaLessonDone,
   areaKnown,
   areaStarted,
   exportNotesCsv,
+  mostWrongAreas,
   nextAreaLesson,
   normPlace,
   parseNoteImport,
+  roundCount,
+  ROUND_SIZES,
+  type RoundSize,
   summarizeImport,
   type NoteImport,
 } from '../../domain/areaCodes';
@@ -28,6 +33,28 @@ import { AreaCard, DigitLegend } from './AreaParts';
 import './areacodes.css';
 
 const NO_ITEMS = {};
+const ROUND_KEY = 'sylareads.areacodes.round';
+
+/** Chosen review round size, remembered in this browser. */
+function useRoundSize(): [RoundSize, (s: RoundSize) => void] {
+  const [size, setSize] = useState<RoundSize>(() => {
+    try {
+      const v = localStorage.getItem(ROUND_KEY);
+      return (ROUND_SIZES as readonly string[]).includes(v ?? '') ? (v as RoundSize) : '20';
+    } catch {
+      return '20';
+    }
+  });
+  const set = (s: RoundSize) => {
+    setSize(s);
+    try {
+      localStorage.setItem(ROUND_KEY, s);
+    } catch {
+      /* storage unavailable: keep it for this visit */
+    }
+  };
+  return [size, set];
+}
 
 /** Course page of „Vorwahlen“: progress, digit letters, import, lessons and all codes. */
 export default function AreaCodesHome() {
@@ -43,6 +70,8 @@ export default function AreaCodesHome() {
   const started = areaStarted(items);
   const due = areaDue(items);
   const total = AREA_CODES.length;
+  const [round, setRound] = useRoundSize();
+  const practicePath = `/areacodes/practice?n=${round}`;
 
   return (
     <div className="app-shell">
@@ -59,10 +88,20 @@ export default function AreaCodesHome() {
             {t('ac.known', { n: known, total })} · {t('ac.started', { n: started })}
             {due > 0 && <> · <strong className="accent">{t('ac.due', { n: due })}</strong></>}
           </p>
+          {started > 0 && (
+            <div className="ltoggle" role="radiogroup" aria-label={t('ac.round')}>
+              <span className="ltoggle-label">{t('ac.round')}</span>
+              {ROUND_SIZES.map((o) => (
+                <button key={o} type="button" role="radio" aria-checked={round === o} className={`ltoggle-btn${round === o ? ' is-on' : ''}`} onClick={() => setRound(o)}>
+                  {o === 'all' ? t('ac.roundAll') : o}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="actions">
             {due > 0 && (
-              <Button variant="primary" onClick={() => navigate('/areacodes/practice')}>
-                {t('ac.review')} ({Math.min(20, due)})
+              <Button variant="primary" onClick={() => navigate(practicePath)}>
+                {t('ac.review')} ({Math.min(roundCount(round, due), due)})
               </Button>
             )}
             {next && (
@@ -71,7 +110,7 @@ export default function AreaCodesHome() {
               </Button>
             )}
             {due === 0 && (
-              <Button variant={next ? 'secondary' : 'primary'} disabled={started === 0} onClick={() => navigate('/areacodes/practice')}>
+              <Button variant={next ? 'secondary' : 'primary'} disabled={started === 0} onClick={() => navigate(practicePath)}>
                 {t('home.practice')}
               </Button>
             )}
@@ -84,27 +123,69 @@ export default function AreaCodesHome() {
           <DigitLegend />
         </Card>
 
+        <MostWrong onOpen={setOpen} />
         <ImportCard defaultOpen={!cp?.notes || !Object.values(cp.notes).some((n) => n.t)} />
         <NextGoals courseId={AREA_COURSE_ID} index={null} />
 
         <section className="ac-lessons">
           <h2 className="section-label">{t('ac.lessons')}</h2>
-          <LessonWay
-            scrollToNext={false}
-            onOpen={(id) => navigate(`/areacodes/lesson/${id}`)}
-            stops={AREA_LESSONS.map((l) => {
-              const rec = cp?.lessons[l.id];
-              return {
-                id: l.id,
-                number: l.number,
-                title: t('ac.lessonTitle', { from: l.from, to: l.to }),
-                preview: <span className="tabular">{l.ids.slice(0, 5).map((id) => AREA_BY_ID.get(id)!.code).join(' ')} …</span>,
-                done: areaLessonDone(l, cp),
-                next: next?.id === l.id,
-                status: rec && areaLessonDone(l, cp) ? (rec.placed ? t('learn.placed') : t('learn.best', { c: rec.bestCorrect, t: rec.bestTotal })) : undefined,
-              };
-            })}
-          />
+          {AREA_BLOCKS.map((block, bi) => {
+            const doneCount = block.lessons.filter((l) => areaLessonDone(l, cp)).length;
+            const title = t('ac.block', { d: block.digit });
+            const way = (
+              <LessonWay
+                scrollToNext={false}
+                onOpen={(id) => navigate(`/areacodes/lesson/${id}`)}
+                stops={block.lessons.map((l: AreaLesson) => {
+                  const rec = cp?.lessons[l.id];
+                  const done = areaLessonDone(l, cp);
+                  return {
+                    id: l.id,
+                    number: l.number,
+                    title: t('ac.lessonTitle', { from: l.from, to: l.to }),
+                    preview: <span className="tabular">{l.ids.slice(0, 5).map((id) => AREA_BY_ID.get(id)!.code).join(' ')} …</span>,
+                    done,
+                    next: next?.id === l.id,
+                    status: rec && done ? (rec.placed ? t('learn.placed') : t('learn.best', { c: rec.bestCorrect, t: rec.bestTotal })) : undefined,
+                  };
+                })}
+              />
+            );
+            // Finished blocks fold into a milestone sign, so the recommended lesson is close to the top.
+            if (doneCount === block.lessons.length) {
+              return (
+                <details key={block.digit} className="way-milestone">
+                  <summary>
+                    <span className="way-milestone-inner">
+                      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+                        <path d="M5 21V3M5 4h12l-2.5 4 2.5 4H5" />
+                      </svg>
+                      <span className="way-milestone-text">
+                        <h3>{title}</h3>
+                        <span className="way-milestone-note">{t('learn.milestone', { n: block.lessons.length })}</span>
+                      </span>
+                      <span className="way-milestone-chevron" aria-hidden="true" />
+                    </span>
+                  </summary>
+                  {way}
+                </details>
+              );
+            }
+            return (
+              <section key={block.digit} className="way-phase">
+                <div className="way-phase-head">
+                  <div>
+                    <div className="way-phase-kicker">{t('learn.section', { n: bi + 1, total: AREA_BLOCKS.length, d: doneCount, l: block.lessons.length })}</div>
+                    <h3 className="way-phase-title">{title}</h3>
+                  </div>
+                </div>
+                <div className="way-phase-bar" aria-hidden="true">
+                  <span style={{ width: `${(doneCount / block.lessons.length) * 100}%` }} />
+                </div>
+                {way}
+              </section>
+            );
+          })}
         </section>
 
         <AllCodes onOpen={setOpen} />
@@ -120,6 +201,41 @@ export default function AreaCodesHome() {
         </div>
       </Modal>
     </div>
+  );
+}
+
+/** The codes answered wrong most often, with a round of exactly these. */
+function MostWrong({ onOpen }: { onOpen: (id: string) => void }) {
+  const t = useT();
+  const navigate = useNavigate();
+  const items = useProgress((s) => s.root.courses[AREA_COURSE_ID]?.items) ?? NO_ITEMS;
+  const list = mostWrongAreas(items);
+  if (!list.length) return null;
+  return (
+    <Card className="ac-worst">
+      <h2 className="card-label">{t('ac.worst')}</h2>
+      <p className="muted small">{t('ac.worstHint')}</p>
+      <ul className="ac-worst-list">
+        {list.map((x) => {
+          const a = AREA_BY_ID.get(x.id)!;
+          return (
+            <li key={x.id}>
+              <button type="button" className="ac-worst-item" onClick={() => onOpen(x.id)}>
+                <StateDot state={masteryState(items[x.id])} />
+                <span className="ac-worst-code tabular">{a.code}</span>
+                <span className="ac-worst-place">{a.place}</span>
+                <span className="ac-worst-n tabular">{t('ac.worstCount', { n: x.wrong })}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="actions">
+        <Button variant="secondary" onClick={() => navigate(`/areacodes/practice?ids=${list.map((x) => x.id).join(',')}`)}>
+          {t('ac.worstPractise')}
+        </Button>
+      </div>
+    </Card>
   );
 }
 
