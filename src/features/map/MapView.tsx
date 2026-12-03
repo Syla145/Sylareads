@@ -24,12 +24,13 @@ interface Props {
   className?: string;
   /** Areas are named for screen readers (explore map; never in a quiz). */
   nameAreas?: boolean;
+  /** Strongest zoom (default 10); large maps with tiny areas need more. */
+  maxZoom?: number;
 }
 
 type Box = { x: number; y: number; w: number; h: number };
 
 const MIN_ZOOM = 1;
-const MAX_ZOOM = 10;
 const CLICK_SLOP = 6;
 
 /**
@@ -37,7 +38,7 @@ const CLICK_SLOP = 6;
  * parent group (division); borders of groups are drawn stronger. Labels follow
  * the chosen script and only appear where they fit at the current zoom.
  */
-export function MapView({ index, label, marks = {}, labels = 'none', hideLabels, onPick, zoomable = false, focus, minFrame = 0.38, className = '', nameAreas = false }: Props) {
+export function MapView({ index, label, marks = {}, labels = 'none', hideLabels, onPick, zoomable = false, focus, minFrame = 0.38, className = '', nameAreas = false, maxZoom = 10 }: Props) {
   const map = index.map!;
   const full: Box = useMemo(() => ({ x: 0, y: 0, w: map.width, h: map.height }), [map]);
   const initial = useMemo(() => frameFor(map.width, map.height, full, (focus ?? []).map((id) => index.mapShapes.get(id)).filter(Boolean) as MapShape[], minFrame), [focus, full, index, map, minFrame]);
@@ -80,13 +81,13 @@ export function MapView({ index, label, marks = {}, labels = 'none', hideLabels,
 
   const clamp = useCallback(
     (b: Box): Box => {
-      const w = Math.min(full.w, Math.max(full.w / MAX_ZOOM, b.w));
+      const w = Math.min(full.w, Math.max(full.w / maxZoom, b.w));
       const h = (w / b.w) * b.h;
       const x = Math.min(full.w - w * 0.25, Math.max(-w * 0.75, b.x));
       const y = Math.min(full.h - h * 0.25, Math.max(-h * 0.75, b.y));
       return { x, y, w, h };
     },
-    [full],
+    [full, maxZoom],
   );
 
   const zoomAt = useCallback(

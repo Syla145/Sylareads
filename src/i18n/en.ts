@@ -784,6 +784,19 @@ export const en = {
   'ac.poolAll': 'All area codes ({n})',
   'ac.poolAllHint': 'Includes area codes you have not learned yet. They stay unlearned; their card comes in the lesson.',
   'ac.practiceGo': 'Practise ({n})',
+  'ac.mapLoading': 'Loading the map',
+  'ac.mapLabel': 'Map of the area code regions',
+  'ac.askOnMap': 'Where is this area code?',
+  'ac.askFromMap': 'Which area code does the marked area have?',
+  'ac.youPicked': 'You picked: {codes} · {place}',
+  'ac.map': 'Map',
+  'ac.mapHint': 'Area code regions of the USA and Canada. Zoom with the wheel, two fingers or +/−; tap an area to see its area codes.',
+  'ac.regionTitle': 'Area codes in this area',
+  'ac.mode': 'Tasks',
+  'ac.modeMixed': 'Mixed',
+  'ac.modeType': 'Typing',
+  'ac.modeMap': 'Map',
+  'ac.modeMapHint': 'USA and Canada only; the Caribbean has no map.',
 } as const;
 
 export type MessageKey = keyof typeof en;

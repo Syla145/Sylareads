@@ -1,4 +1,5 @@
-import { AREA_BY_ID, AREA_COURSE_ID, codeLetters, codesOfPlace, DIGIT_LETTERS } from '../../domain/areaCodes';
+import { AREA_BY_ID, AREA_COURSE_ID, codeLetters, codesOfPlace, DIGIT_LETTERS, regionsOf } from '../../domain/areaCodes';
+import { AreaMapView } from './AreaMap';
 import { useT } from '../../i18n';
 import { NoteEditor } from '../notes/NoteParts';
 
@@ -46,7 +47,14 @@ export function MnemonicEditor({ itemId, invite = 'plain' }: { itemId: string; i
   return <NoteEditor courseId={AREA_COURSE_ID} itemId={itemId} invite={invite} labels={{ title: t('ac.note'), add: t('ac.noteAdd') }} />;
 }
 
-/** Learning card: code, letters, place, other codes and the Merkspruch (editable). */
+/** Small map with the area of a code marked (USA and Canada only). */
+export function CodeMiniMap({ code, className = 'map-intro' }: { code: string; className?: string }) {
+  const regions = regionsOf(code);
+  if (!regions.length) return null;
+  return <AreaMapView marks={Object.fromEntries(regions.map((r) => [r, 'target' as const]))} focus={[...regions]} minFrame={0.06} zoomable={false} className={className} />;
+}
+
+/** Learning card: code, letters, place, other codes, its area on the map and the Merkspruch (editable). */
 export function AreaCard({ itemId, eyebrow }: { itemId: string; eyebrow?: string }) {
   const a = AREA_BY_ID.get(itemId)!;
   return (
@@ -55,6 +63,7 @@ export function AreaCard({ itemId, eyebrow }: { itemId: string; eyebrow?: string
       <CodeWithLetters code={a.code} />
       <p className="ac-place">{a.place}</p>
       <SamePlace itemId={itemId} />
+      <CodeMiniMap code={a.code} />
       <MnemonicEditor itemId={itemId} />
     </div>
   );

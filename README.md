@@ -99,7 +99,8 @@ Alle 454 geografischen Vorwahlen der USA, Kanadas, der Karibik und der US-Übers
 - „Am häufigsten falsch“: die bis zu 12 Vorwahlen mit den meisten falschen ersten Antworten pro Runde, mit „Diese üben“.
 - Lernpfad in Blöcken nach Hunderten (200–299 …); fertige Blöcke klappen zu einem Meilenstein zusammen.
 - Kursseite: Fortschritt, „Wiederholen“ für fällige Vorwahlen, Zifferntabelle, Lernpfad, alle Vorwahlen mit Suche (Vorwahl oder Ort, ✎ = mit Merkspruch). Erfolg „Vorwahlkenner“ (50 / 200 / alle auf „Sicher“).
-- Geplant: Karte der USA und Kanadas.
+- **Karte (USA und Kanada):** 255 Vorwahlgebiete. Overlays liegen auf den Gebieten ihrer ursprünglichen Vorwahlen (917 = 212 + 718). Neue Aufgaben: „Wo liegt diese Vorwahl?“ (Gebiet anklicken, jedes Gebiet der Vorwahl zählt) und „Welche Vorwahl hat das markierte Gebiet?“ (jede Vorwahl, die das ganze Gebiet bedient, zählt; eine andere als die gefragte wird ihr angerechnet). Lektionen fragen „Wo liegt …?“ für jede Vorwahl der USA und Kanadas; beim Üben wählt man „Gemischt“, „Tippen“ oder „Karte“ (die Karibik hat keine Karte). Lernkarten zeigen das Gebiet auf einer kleinen Karte; auf der Kursseite gibt es die ganze Karte zum Erkunden (Gebiet antippen → seine Vorwahlen). Zoom bis 80-fach, damit auch Manhattan anklickbar ist.
+- Kartendaten: `src/content/areacodes/map.json` (≈ 680 KB, gezippt ≈ 240 KB, wird erst mit der Karte geladen) und `regions.ts` (Vorwahl → Gebiete). Grenzen aus [area-code-locator](https://pypi.org/project/area-code-locator/) (MIT, aus öffentlichen NANP-Daten), an Küsten und Grenzen auf [Natural Earth](https://www.naturalearthdata.com) 1:10m zugeschnitten, flächentreue Kegelprojektion, Hawaii verschoben. Aufbau und Neuerzeugung: `tools/areacode-map/README.md`.
 
 ### Schildansicht
 

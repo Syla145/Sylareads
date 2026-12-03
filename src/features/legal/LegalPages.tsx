@@ -214,6 +214,15 @@ export function CreditsPage() {
       licence: de ? 'gemeinfrei' : 'public domain',
     },
     {
+      what: de ? 'Vorwahlgebiete USA und Kanada' : 'Area code regions of the USA and Canada',
+      who: (
+        <>
+          <Ext href="https://pypi.org/project/area-code-locator/">area-code-locator</Ext> ({de ? 'aus öffentlichen NANP-Daten' : 'from public NANP data'}), {de ? 'Küsten und Grenzen' : 'coasts and borders'}: <Ext href="https://www.naturalearthdata.com">Natural Earth</Ext>
+        </>
+      ),
+      licence: de ? 'MIT; gemeinfrei' : 'MIT; public domain',
+    },
+    {
       what: de ? 'Schrift der Oberfläche' : 'Interface font',
       who: <Ext href="https://rsms.me/inter/">Inter</Ext>,
       licence: <a href="./licenses/inter-OFL.txt">SIL OFL 1.1</a>,

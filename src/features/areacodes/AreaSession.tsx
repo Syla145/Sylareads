@@ -13,6 +13,11 @@ import {
   areaDue,
   areaScore,
   codesOfPlace,
+  codesOfRegion,
+  regionsOf,
+  type GradedAreaTask,
+  TASK_MODES,
+  type TaskMode,
   roundCount,
   buildAreaLesson,
   buildAreaPractice,
@@ -36,6 +41,18 @@ import { useScrollTop } from '../../ui/useScrollTop';
 import { ToneIcon } from '../session/FeedbackPanel';
 import { useSheetSpace } from '../session/useSheetSpace';
 import { AreaCard, CodeWithLetters, MnemonicEditor, SamePlace } from './AreaParts';
+import { AreaMapView, loadAreaMap } from './AreaMap';
+import type { Mark } from '../map/MapView';
+
+const PROMPT: Record<GradedAreaTask['kind'], 'ac.askPlace' | 'ac.askCode' | 'ac.askOnMap' | 'ac.askFromMap'> = {
+  toPlace: 'ac.askPlace',
+  toCode: 'ac.askCode',
+  onMap: 'ac.askOnMap',
+  fromMap: 'ac.askFromMap',
+};
+
+/** Touch screens: no automatic keyboard over a map question. */
+const coarsePointer = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 import '../session/sheet.css';
 import './areacodes.css';
 
@@ -72,10 +89,16 @@ function AreaSession() {
     const pool = params.get('pool') ?? 'due';
     const available = pool === 'all' ? AREA_CODES.length : pool === 'learned' ? learnedAreaIds(items).length : areaDue(items);
     const count = ids.length ? Math.min(20, Math.max(8, ids.length * 2)) : roundCount(params.get('n'), available);
-    return { lesson: undefined, tasks: buildAreaPractice(items, count, Math.random, undefined, ids, pool === 'all') };
+    const mode = (TASK_MODES as readonly string[]).includes(params.get('mode') ?? '') ? (params.get('mode') as TaskMode) : 'mixed';
+    return { lesson: undefined, tasks: buildAreaPractice(items, count, Math.random, undefined, ids, pool === 'all', mode) };
     // built once per session
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The map file is large: start loading it with the session when map tasks come up.
+  useEffect(() => {
+    if (setup.tasks.some((t) => t.kind === 'onMap' || t.kind === 'fromMap' || t.kind === 'intro')) void loadAreaMap();
+  }, [setup.tasks]);
 
   const onDone = useCallback(
     (s: AreaSessionState) => {
@@ -140,14 +163,14 @@ function AreaRunner({ tasks, lesson, onDone, onQuit }: { tasks: AreaTask[]; less
   const newIds = useMemo(() => new Set(lesson?.ids ?? []), [lesson]);
 
   const submit = useCallback(
-    (e?: FormEvent) => {
+    (e?: FormEvent, picked?: string) => {
       e?.preventDefault();
       const s = stateRef.current;
       const tk = s.tasks[s.index];
       if (!tk || tk.kind === 'intro' || s.phase !== 'answer') return;
       const items = useProgress.getState().root.courses[AREA_COURSE_ID]?.items ?? {};
       const met = (id: string) => (items[id]?.box ?? 0) >= 1 || items[id]?.intro != null;
-      const after = answerArea(s, input, met);
+      const after = answerArea(s, picked ?? input, met);
       if (after === s) return;
       if (after.phase === 'feedback') {
         const a = after.answers[after.answers.length - 1];
@@ -199,7 +222,15 @@ function AreaRunner({ tasks, lesson, onDone, onQuit }: { tasks: AreaTask[]; less
   const feedback = state.phase === 'feedback';
   const last = feedback ? state.answers[state.answers.length - 1] : undefined;
   const target = AREA_BY_ID.get(task.itemId)!;
-  const askCode = task.kind === 'toCode';
+  const askCode = task.kind === 'toCode' || task.kind === 'fromMap';
+  const targetRegions = [...regionsOf(target.code)];
+  // Map marks: the asked area (marked question), and after the answer the right area(s) and a wrong click.
+  const mapMarks: Record<string, Mark> = {};
+  if (task.kind === 'fromMap' && !feedback) for (const r of targetRegions) mapMarks[r] = 'target';
+  if (feedback) {
+    for (const r of targetRegions) mapMarks[r] = 'correct';
+    if (task.kind === 'onMap' && last?.result === 'W') mapMarks[last.input] = 'wrong';
+  }
 
   return (
     <div className="session" ref={sessionRef}>
@@ -232,46 +263,71 @@ function AreaRunner({ tasks, lesson, onDone, onQuit }: { tasks: AreaTask[]; less
           </>
         ) : (
           <>
-            <p className="task-prompt">{askCode ? t('ac.askCode') : t('ac.askPlace')}</p>
-            {/* The question shows only the code or only the place – never the Merkspruch. */}
-            <div className="ac-question">{askCode ? <span className="ac-question-place">
-                  {target.place}
-                  {codesOfPlace(target.place).length > 1 && <span className="ac-question-hint">{t('ac.oneOf', { n: codesOfPlace(target.place).length })}</span>}
-                </span> : <span className="ac-question-code tabular">{target.code}</span>}</div>
-            <form className="answer" onSubmit={submit}>
-              <input
-                className={`answer-input${feedback ? (last?.result === 'C' ? ' is-correct' : ' is-wrong') : ''}`}
-                value={input}
-                onChange={(e) => !feedback && setInput(e.target.value)}
-                readOnly={feedback}
-                placeholder={askCode ? t('ac.codePlaceholder') : t('ac.placePlaceholder')}
-                aria-label={askCode ? t('ac.codePlaceholder') : t('ac.placePlaceholder')}
-                autoComplete="off"
-                autoCorrect="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                enterKeyHint="go"
-                inputMode={askCode ? 'numeric' : 'text'}
-                maxLength={askCode ? 6 : 80}
-                autoFocus
-              />
-              {state.ambiguous && (
-                <p className="ac-ambiguous" role="status">
-                  {t('ac.ambiguous', { city: state.ambiguous })}
-                </p>
-              )}
-              {!feedback && (
-                <div className="session-actions">
-                  <Button variant="primary" block type="submit" disabled={!input.trim()}>
-                    {t('ac.check')}
-                  </Button>
+            <p className="task-prompt">{t(PROMPT[task.kind])}</p>
+            {/* The question shows only the code, the place or the area – never the Merkspruch. */}
+            {task.kind === 'onMap' && (
+              <>
+                <div className="ac-question ac-question-small">
+                  <span className="ac-question-code tabular">{target.code}</span>
                 </div>
-              )}
-            </form>
+                <div className="task-map">
+                  <AreaMapView marks={mapMarks} onPick={feedback ? undefined : (id) => submit(undefined, id)} />
+                </div>
+              </>
+            )}
+            {task.kind === 'fromMap' && (
+              <div className="task-map">
+                <AreaMapView marks={mapMarks} focus={targetRegions} />
+              </div>
+            )}
+            {(task.kind === 'toPlace' || task.kind === 'toCode') && (
+              <div className="ac-question">
+                {askCode ? (
+                  <span className="ac-question-place">
+                    {target.place}
+                    {codesOfPlace(target.place).length > 1 && <span className="ac-question-hint">{t('ac.oneOf', { n: codesOfPlace(target.place).length })}</span>}
+                  </span>
+                ) : (
+                  <span className="ac-question-code tabular">{target.code}</span>
+                )}
+              </div>
+            )}
+            {task.kind !== 'onMap' && (
+              <form className="answer" onSubmit={submit}>
+                <input
+                  className={`answer-input${feedback ? (last?.result === 'C' ? ' is-correct' : ' is-wrong') : ''}`}
+                  value={input}
+                  onChange={(e) => !feedback && setInput(e.target.value)}
+                  readOnly={feedback}
+                  placeholder={askCode ? t('ac.codePlaceholder') : t('ac.placePlaceholder')}
+                  aria-label={askCode ? t('ac.codePlaceholder') : t('ac.placePlaceholder')}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  enterKeyHint="go"
+                  inputMode={askCode ? 'numeric' : 'text'}
+                  maxLength={askCode ? 6 : 80}
+                  autoFocus={task.kind !== 'fromMap' || !coarsePointer}
+                />
+                {state.ambiguous && (
+                  <p className="ac-ambiguous" role="status">
+                    {t('ac.ambiguous', { city: state.ambiguous })}
+                  </p>
+                )}
+                {!feedback && (
+                  <div className="session-actions">
+                    <Button variant="primary" block type="submit" disabled={!input.trim()}>
+                      {t('ac.check')}
+                    </Button>
+                  </div>
+                )}
+              </form>
+            )}
 
             <div className={`session-sheet${last ? ` is-open is-${last.result === 'C' ? 'correct' : 'wrong'}` : ''}`} ref={sheetRef}>
               <div className="session-response" aria-live="polite">
-                {last && <Feedback answer={last} />}
+                {last && <Feedback answer={last} picked={task.kind === 'onMap'} />}
               </div>
               {last && (
                 <div className="session-actions">
@@ -292,7 +348,7 @@ function AreaRunner({ tasks, lesson, onDone, onQuit }: { tasks: AreaTask[]; less
 }
 
 /** After an answer: code and place, other codes of the place and – only now – the Merkspruch. */
-function Feedback({ answer }: { answer: AreaAnswer }) {
+function Feedback({ answer, picked }: { answer: AreaAnswer; picked: boolean }) {
   const t = useT();
   const a = AREA_BY_ID.get(answer.itemId)!;
   const correct = answer.result === 'C';
@@ -309,7 +365,11 @@ function Feedback({ answer }: { answer: AreaAnswer }) {
         <CodeWithLetters code={a.code} size="m" />
         <span className="ac-feedback-place">{a.place}</span>
       </div>
-      {other && <p className="muted small">{t('ac.youTyped', { code: other.code, place: other.place })}</p>}
+      {other && (
+        <p className="muted small">
+          {picked ? t('ac.youPicked', { codes: codesOfRegion(answer.input).join(', '), place: other.place }) : t('ac.youTyped', { code: other.code, place: other.place })}
+        </p>
+      )}
       <SamePlace itemId={a.id} />
       <MnemonicEditor itemId={a.id} />
     </div>

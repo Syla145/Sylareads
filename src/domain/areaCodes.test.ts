@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import areaMap from '../content/areacodes/map.json';
 import { migrate } from '../store/persistence';
 import {
   answerArea,
@@ -11,9 +12,15 @@ import {
   AREA_BLOCKS,
   buildAreaPractice,
   mostWrongAreas,
+  nextArea,
   roundCount,
   nextAreaLesson,
   checkCode,
+  checkMarked,
+  checkPick,
+  codesOfRegion,
+  hasMap,
+  regionsOf,
   checkPlace,
   codeLetters,
   codesOfPlace,
@@ -220,5 +227,56 @@ describe('Vorwahlen: Import der Merksprüche', () => {
     expect(back.rows.find((r) => r.code === '201')).toEqual({ code: '201', note: 'Boah; was ist denn bitte in Jersey', known: true });
     const reloaded = migrate(JSON.parse(JSON.stringify(root)));
     expect(noteOf(reloaded.courses[AREA_COURSE_ID].notes, 'ac:201')).toBe('Boah; was ist denn bitte in Jersey');
+  });
+});
+
+describe('Vorwahlen: Karte', () => {
+  const shapes = new Set((areaMap as { shapes: { id: string }[] }).shapes.map((x) => x.id));
+
+  it('every code of the USA and Canada has map regions that exist; the Caribbean has none', () => {
+    for (const a of AREA_CODES) {
+      const caribbean = /Puerto Rico|Jamaica|Bahamas|Barbados|Dominican|Guam|Virgin Islands|Samoa|Mariana|Cayman|Bermuda|Trinidad|Grenada|Anguilla|Antigua|Montserrat|Maarten|Lucia|Dominica|Vincent|Kitts|Turks/.test(a.place);
+      expect(hasMap(a.code), a.code).toBe(!caribbean);
+      for (const r of regionsOf(a.code)) expect(shapes.has(r), r).toBe(true);
+    }
+    for (const id of shapes) expect(codesOfRegion(id).length, id).toBeGreaterThan(0);
+  });
+
+  it('overlays cover the areas of their original codes', () => {
+    expect(regionsOf('917')).toEqual(['acr:212', 'acr:718']);
+    expect(codesOfRegion('acr:212')).toEqual(expect.arrayContaining(['212', '332', '646', '917']));
+    expect(regionsOf('738')).toEqual(regionsOf('323'));
+    expect(regionsOf('321')).toEqual(expect.arrayContaining(['acr:321', 'acr:407']));
+  });
+
+  it('"where is it?": any area of the code is right; a wrong click names the area', () => {
+    expect(checkPick(ac('917'), 'acr:718').verdict).toBe('right');
+    const w = checkPick(ac('213'), 'acr:312');
+    expect(w.verdict === 'wrong' && w.other?.place).toBe('Chicago, IL');
+  });
+
+  it('"which code is marked?": every code that serves the whole marked area is right', () => {
+    expect(checkMarked(ac('212'), '646').verdict).toBe('right');
+    expect(checkMarked(ac('212'), '917').verdict).toBe('right');
+    expect(checkMarked(ac('917'), '212').verdict).toBe('wrong');
+    expect(checkMarked(ac('212'), '718').verdict).toBe('wrong');
+  });
+
+  it('lessons ask for the map in the USA and Canada; "only map" practice skips the Caribbean', () => {
+    const first = buildAreaLesson(AREA_LESSONS[0], {}, seededRng(6));
+    expect(first.filter((t) => t.kind === 'onMap').length).toBe(AREA_LESSONS[0].ids.filter((id) => hasMap(id.slice(3))).length);
+    const all = buildAreaPractice({}, 80, seededRng(7), '2026-12-02', undefined, true, 'map');
+    expect(all.every((t) => (t.kind === 'onMap' || t.kind === 'fromMap') && hasMap(t.itemId.slice(3)))).toBe(true);
+    const typed = buildAreaPractice({}, 40, seededRng(8), '2026-12-02', undefined, true, 'type');
+    expect(typed.every((t) => t.kind === 'toPlace' || t.kind === 'toCode')).toBe(true);
+  });
+
+  it('a map answer grades and credits like the typed ones', () => {
+    let s = startAreaSession([{ key: 'm', kind: 'onMap', itemId: 'ac:917' }, { key: 'f', kind: 'fromMap', itemId: 'ac:212' }]);
+    s = answerArea(s, 'acr:212');
+    expect(s.answers[0]).toMatchObject({ itemId: 'ac:917', result: 'C' });
+    s = nextArea(s);
+    s = answerArea(s, '646');
+    expect(s.answers[1]).toMatchObject({ itemId: 'ac:646', askedId: 'ac:212', result: 'C' });
   });
 });

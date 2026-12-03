@@ -15,4 +15,5 @@ Lernseite für GeoGuessr-Spieler (Schriften, Städte, Regionen, Vorwahlen). Reac
 
 ## Kurs „Vorwahlen“
 - Daten: `src/content/areacodes/data.ts`, Ort wie auf allareacodes.com („Los Angeles, CA“). Eine neue Overlay-Vorwahl bekommt den Ort ihrer Eltern-Vorwahl.
+- Eine neue Overlay-Vorwahl auch in `src/content/areacodes/regions.ts` und `tools/areacode-map/overlays.py` eintragen (Gebiete der Eltern-Vorwahl); die Karte selbst bleibt gleich. Ein Test prüft, dass jede Vorwahl der USA und Kanadas Kartengebiete hat.
 - Nur Vorwahlen aufnehmen, die schon in Betrieb sind. Geplant: 273 Quebec (Start 27.02.2027), 565 Savannah, GA (Overlay 912), 761 Louisville, KY (Overlay 502), 851 Nova Scotia/PE Island (Start 27.05.2028). Aufnehmen, sobald sie gestartet sind.

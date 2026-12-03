@@ -10,7 +10,11 @@ import {
   areaLessonDone,
   areaKnown,
   areaStarted,
+  codesOfRegion,
   exportNotesCsv,
+  hasMap,
+  TASK_MODES,
+  type TaskMode,
   mostWrongAreas,
   nextAreaLesson,
   normPlace,
@@ -31,6 +35,7 @@ import { LessonWay } from '../learn/LessonWay';
 import { NextGoals } from '../achievements/AchievementParts';
 import { SiteFooter } from '../legal/SiteFooter';
 import { AreaCard, DigitLegend } from './AreaParts';
+import { AreaMapView } from './AreaMap';
 import './areacodes.css';
 
 const NO_ITEMS = {};
@@ -71,7 +76,10 @@ export default function AreaCodesHome() {
   const total = AREA_CODES.length;
   const [round, setRound] = usePref<RoundSize>('sylareads.areacodes.round', ROUND_SIZES, '20');
   const [pool, setPool] = usePref<(typeof PRACTICE_POOLS)[number]>('sylareads.areacodes.pool', PRACTICE_POOLS, 'learned');
-  const poolSize = pool === 'all' ? total : started;
+  const [mode, setMode] = usePref<TaskMode>('sylareads.areacodes.mode', TASK_MODES, 'mixed');
+  const inMode = (a: (typeof AREA_CODES)[number]) => mode !== 'map' || hasMap(a.code);
+  const poolSize = AREA_CODES.filter((a) => inMode(a) && (pool === 'all' || (items[a.id]?.box ?? 0) >= 1)).length;
+  const [region, setRegion] = useState<string | null>(null);
   const practiceCount = Math.min(roundCount(round, poolSize), poolSize);
 
   return (
@@ -91,7 +99,7 @@ export default function AreaCodesHome() {
           </p>
           <div className="actions">
             {due > 0 && (
-              <Button variant="primary" onClick={() => navigate(`/areacodes/practice?n=${round}&pool=due`)}>
+              <Button variant="primary" onClick={() => navigate(`/areacodes/practice?n=${round}&pool=due&mode=${mode}`)}>
                 {t('ac.review')} ({Math.min(roundCount(round, due), due)})
               </Button>
             )}
@@ -121,9 +129,18 @@ export default function AreaCodesHome() {
               </button>
             ))}
           </div>
+          <div className="ltoggle" role="radiogroup" aria-label={t('ac.mode')}>
+            <span className="ltoggle-label">{t('ac.mode')}</span>
+            {TASK_MODES.map((o) => (
+              <button key={o} type="button" role="radio" aria-checked={mode === o} className={`ltoggle-btn${mode === o ? ' is-on' : ''}`} onClick={() => setMode(o)}>
+                {o === 'mixed' ? t('ac.modeMixed') : o === 'type' ? t('ac.modeType') : t('ac.modeMap')}
+              </button>
+            ))}
+          </div>
           {pool === 'all' && <p className="muted small">{t('ac.poolAllHint')}</p>}
+          {mode === 'map' && <p className="muted small">{t('ac.modeMapHint')}</p>}
           <div className="actions">
-            <Button variant={due > 0 || next ? 'secondary' : 'primary'} disabled={pool === 'learned' && started === 0} onClick={() => navigate(`/areacodes/practice?n=${round}&pool=${pool}`)}>
+            <Button variant={due > 0 || next ? 'secondary' : 'primary'} disabled={pool === 'learned' && started === 0} onClick={() => navigate(`/areacodes/practice?n=${round}&pool=${pool}&mode=${mode}`)}>
               {poolSize > 0 ? t('ac.practiceGo', { n: practiceCount }) : t('home.practice')}
             </Button>
           </div>
@@ -133,6 +150,12 @@ export default function AreaCodesHome() {
           <h2 className="card-label">{t('ac.digits')}</h2>
           <p className="muted small">{t('ac.digitsHint')}</p>
           <DigitLegend />
+        </Card>
+
+        <Card className="ac-map-card">
+          <h2 className="card-label">{t('ac.map')}</h2>
+          <p className="muted small">{t('ac.mapHint')}</p>
+          <AreaMapView labels onPick={setRegion} minFrame={1} nameAreas />
         </Card>
 
         <MostWrong onOpen={setOpen} />
@@ -203,6 +226,31 @@ export default function AreaCodesHome() {
         <AllCodes onOpen={setOpen} />
       </main>
       <SiteFooter />
+
+      <Modal open={!!region && !open} onClose={() => setRegion(null)} title={t('ac.regionTitle')}>
+        {region && (
+          <ul className="ac-worst-list">
+            {codesOfRegion(region).map((code) => {
+              const a = AREA_CODES.find((x) => x.code === code)!;
+              return (
+                <li key={code}>
+                  <button type="button" className="ac-worst-item ac-region-item" onClick={() => setOpen(a.id)}>
+                    <StateDot state={masteryState(items[a.id])} />
+                    <span className="ac-worst-code tabular">{code}</span>
+                    <span className="ac-worst-place">{a.place}</span>
+                    <span className="ac-tile-note">{cp?.notes?.[a.id]?.t ? '✎' : ''}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <div className="actions">
+          <Button variant="primary" onClick={() => setRegion(null)}>
+            {t('common.close')}
+          </Button>
+        </div>
+      </Modal>
 
       <Modal open={!!open} onClose={() => setOpen(null)} title={open ? `${AREA_BY_ID.get(open)!.code} · ${AREA_BY_ID.get(open)!.place}` : ''}>
         {open && <AreaCard itemId={open} />}

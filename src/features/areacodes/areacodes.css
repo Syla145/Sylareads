@@ -331,3 +331,38 @@
   display: grid;
   gap: var(--s-3);
 }
+
+/* ---------- Map ---------- */
+.ac-map-card {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.ac-map-loading {
+  width: 100%;
+  aspect-ratio: 2000 / 1678;
+  max-height: min(64vh, 720px);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+}
+
+.ac-map-loading.map-intro {
+  max-width: 340px;
+  max-height: 260px;
+  margin: 0 auto;
+}
+
+.ac-card > .map-intro,
+.ac-card > .ac-map-loading {
+  justify-self: stretch;
+}
+
+.ac-question-small {
+  min-height: 0;
+  padding: var(--s-3);
+}
+
+.ac-region-item {
+  grid-template-columns: auto auto 1fr auto;
+}
