@@ -88,8 +88,12 @@ export function mostWrongAreas(items: Items, limit = 12): { id: string; wrong: n
 
 export const ROUND_SIZES = ['20', '50', 'all'] as const;
 export type RoundSize = (typeof ROUND_SIZES)[number];
-/** Number of tasks for a review round: 20, 50 or every due code (at least 20 when nothing is due). */
-export const roundCount = (size: string | null, due: number) => (size === 'all' ? (due > 0 ? due : 20) : size === '50' ? 50 : 20);
+/** Number of tasks in a round: 20, 50 or all `available` codes (due, learned or all; at least 20 when none). */
+export const roundCount = (size: string | null, available: number) => (size === 'all' ? (available > 0 ? available : 20) : size === '50' ? 50 : 20);
+
+/** Which codes a practice round draws from: due ones first among the learned, only learned, or all codes. */
+export const PRACTICE_POOLS = ['learned', 'all'] as const;
+export type PracticePool = (typeof PRACTICE_POOLS)[number] | 'due';
 
 /** Codes known reliably (box ≥ 3), started (box ≥ 1) and due today. */
 export const areaKnown = (items: Items) => AREA_CODES.filter((a) => (items[a.id]?.box ?? 0) >= 3).length;
@@ -247,10 +251,11 @@ export const learnedAreaIds = (items: Items) => AREA_CODES.filter((a) => (items[
 
 /**
  * Practice: learned codes by SRS priority (due and weak first), each once,
- * in a random direction. `only` limits it to these codes (e.g. the mistakes).
+ * in a random direction. `only` limits it to these codes (e.g. the mistakes);
+ * `everything` takes all codes, also those never learned (due ones still first).
  */
-export function buildAreaPractice(items: Items, count: number, rng: Rng, today = dayKey(), only?: string[]): GradedAreaTask[] {
-  const pool = only?.length ? only.filter((id) => AREA_BY_ID.has(id)) : learnedAreaIds(items);
+export function buildAreaPractice(items: Items, count: number, rng: Rng, today = dayKey(), only?: string[], everything = false): GradedAreaTask[] {
+  const pool = only?.length ? only.filter((id) => AREA_BY_ID.has(id)) : everything ? AREA_CODES.map((a) => a.id) : learnedAreaIds(items);
   if (!pool.length) return [];
   const score = (id: string) => priority(items[id], today, isWeak(items[id]), rng()) + (isDue(items[id], today) ? 1 : 0);
   const ranked = [...pool].sort((a, b) => score(b) - score(a));

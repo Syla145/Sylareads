@@ -95,7 +95,7 @@ Alle 454 geografischen Vorwahlen der USA, Kanadas, der Karibik und der US-Übers
 - Der Merkspruch erscheint nie in der Frage, nur auf der Lernkarte und nach der Auflösung (richtig oder falsch), dort auch zum Ändern.
 - **Merksprüche sind persönlich.** Sie stehen nicht im Code, sondern in den Notizen des Spielers (`notes` im Kurs `areacodes`, synchronisiert wie alle Eselsbrücken). Andere Spieler beginnen leer.
 - **Import** auf der Kursseite: Tabelle „Vorwahl;Merkspruch;bekannt“ als CSV-Datei (Semikolon, Tab oder Komma; Excel-CSV mit Anführungszeichen geht) oder kopierte Zellen. Vorschau vor dem Import. Leere Zellen lassen vorhandene Merksprüche stehen. Mit „x“ in der dritten Spalte gilt eine Vorwahl als bekannt: Stufe „Vertraut“ (Box 3) und sofort fällig. Lektionen, deren Vorwahlen danach alle bekannt sind, gelten als eingestuft. Nichts wird abgesenkt. „Meine Merksprüche als Datei sichern“ schreibt dieselbe Tabelle zurück.
-- Wiederholen in Runden von 20, 50 oder allen fälligen Vorwahlen (Auswahl wird im Browser gemerkt).
+- „Wiederholen“ nimmt die fälligen Vorwahlen. „Üben“ wahlweise nur mit gelernten oder mit allen Vorwahlen; noch nicht gelernte bleiben dabei ungelernt (ihre Lernkarte kommt in der Lektion). Rundengröße 20, 50 oder alle. Beide Einstellungen merkt sich der Browser.
 - „Am häufigsten falsch“: die bis zu 12 Vorwahlen mit den meisten falschen ersten Antworten pro Runde, mit „Diese üben“.
 - Lernpfad in Blöcken nach Hunderten (200–299 …); fertige Blöcke klappen zu einem Meilenstein zusammen.
 - Kursseite: Fortschritt, „Wiederholen“ für fällige Vorwahlen, Zifferntabelle, Lernpfad, alle Vorwahlen mit Suche (Vorwahl oder Ort, ✎ = mit Merkspruch). Erfolg „Vorwahlkenner“ (50 / 200 / alle auf „Sicher“).

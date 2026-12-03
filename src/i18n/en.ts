@@ -773,12 +773,17 @@ export const en = {
   'ac.withNote': 'with mnemonic',
   'ac.oneOf': 'one of {n} area codes',
   'ac.round': 'Round size',
-  'ac.roundAll': 'All due',
+  'ac.roundAll': 'All',
   'ac.block': 'Area codes {d}00–{d}99',
   'ac.worst': 'Most often wrong',
   'ac.worstHint': 'Counts the first answer in each round.',
   'ac.worstCount': 'wrong {n}×',
   'ac.worstPractise': 'Practise these',
+  'ac.pool': 'Selection',
+  'ac.poolLearned': 'Learned only ({n})',
+  'ac.poolAll': 'All area codes ({n})',
+  'ac.poolAllHint': 'Includes area codes you have not learned yet. They stay unlearned; their card comes in the lesson.',
+  'ac.practiceGo': 'Practise ({n})',
 } as const;
 
 export type MessageKey = keyof typeof en;

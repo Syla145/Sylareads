@@ -141,6 +141,16 @@ describe('Vorwahlen: Sitzung', () => {
     expect(new Set(tasks.map((t) => t.itemId)).size).toBe(60);
   });
 
+  it('practice "all codes" also takes codes never learned, due ones first', () => {
+    const root = applyNoteImport(emptyRoot('de', 1), parseNoteImport('201;;x\n202;;x'), Date.UTC(2026, 11, 2));
+    const items = root.courses[AREA_COURSE_ID].items;
+    expect(buildAreaPractice(items, 50, seededRng(5), '2026-12-02')).toHaveLength(50);
+    expect(new Set(buildAreaPractice(items, 50, seededRng(5), '2026-12-02').map((t) => t.itemId)).size).toBe(2);
+    const all = buildAreaPractice(items, 30, seededRng(5), '2026-12-02', undefined, true);
+    expect(new Set(all.map((t) => t.itemId)).size).toBe(30);
+    expect(all.map((t) => t.itemId)).toEqual(expect.arrayContaining(['ac:201', 'ac:202']));
+  });
+
   it('most often wrong: by wrong answers, then by share', () => {
     const p = (wrong: number, seen: number) => ({ box: 1, due: null, last: 1, intro: 1, seen, ok: seen - wrong, retry: 0, wrong, lapses: wrong, streak: 0, promotedDay: null, days: 0, lastOkDay: null, recent: '' });
     const list = mostWrongAreas({ 'ac:201': p(2, 10), 'ac:202': p(4, 9), 'ac:203': p(2, 3), 'ac:204': p(0, 5) });

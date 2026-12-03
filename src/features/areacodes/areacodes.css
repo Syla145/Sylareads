@@ -325,3 +325,9 @@
   font-size: 0.875rem;
   font-weight: 600;
 }
+
+/* ---------- Practice card ---------- */
+.ac-practice {
+  display: grid;
+  gap: var(--s-3);
+}

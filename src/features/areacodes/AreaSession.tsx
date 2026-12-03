@@ -7,6 +7,7 @@ import type { ProgressRoot } from '../../domain/progress';
 import {
   answerArea,
   AREA_BY_ID,
+  AREA_CODES,
   AREA_COURSE_ID,
   AREA_LESSONS,
   areaDue,
@@ -15,6 +16,7 @@ import {
   roundCount,
   buildAreaLesson,
   buildAreaPractice,
+  learnedAreaIds,
   nextArea,
   nextAreaLesson,
   solidNewAreas,
@@ -66,8 +68,11 @@ function AreaSession() {
     const lesson = lessonId ? AREA_LESSONS.find((l) => l.id === lessonId) : undefined;
     if (lesson) return { lesson, tasks: buildAreaLesson(lesson, items, Math.random) };
     const ids = (params.get('ids') ?? '').split(',').filter(Boolean);
-    const count = ids.length ? Math.min(20, Math.max(8, ids.length * 2)) : roundCount(params.get('n'), areaDue(items));
-    return { lesson: undefined, tasks: buildAreaPractice(items, count, Math.random, undefined, ids) };
+    // pool: due (review), learned or all codes
+    const pool = params.get('pool') ?? 'due';
+    const available = pool === 'all' ? AREA_CODES.length : pool === 'learned' ? learnedAreaIds(items).length : areaDue(items);
+    const count = ids.length ? Math.min(20, Math.max(8, ids.length * 2)) : roundCount(params.get('n'), available);
+    return { lesson: undefined, tasks: buildAreaPractice(items, count, Math.random, undefined, ids, pool === 'all') };
     // built once per session
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -141,15 +146,17 @@ function AreaRunner({ tasks, lesson, onDone, onQuit }: { tasks: AreaTask[]; less
       const tk = s.tasks[s.index];
       if (!tk || tk.kind === 'intro' || s.phase !== 'answer') return;
       const items = useProgress.getState().root.courses[AREA_COURSE_ID]?.items ?? {};
-      const after = answerArea(s, input, (id) => (items[id]?.box ?? 0) >= 1 || items[id]?.intro != null);
+      const met = (id: string) => (items[id]?.box ?? 0) >= 1 || items[id]?.intro != null;
+      const after = answerArea(s, input, met);
       if (after === s) return;
       if (after.phase === 'feedback') {
         const a = after.answers[after.answers.length - 1];
         record(AREA_COURSE_ID, {
           itemId: a.itemId,
           result: a.result,
-          // new codes of a lesson are settled at its end; elsewhere the first answer counts
-          applySrs: !s.first[a.itemId] && !newIds.has(a.itemId),
+          // new codes of a lesson are settled at its end; elsewhere the first answer counts;
+          // codes never learned (practice "all codes") stay unlearned: their card comes in the lesson
+          applySrs: !s.first[a.itemId] && !newIds.has(a.itemId) && met(a.itemId),
         });
       }
       setState(after);

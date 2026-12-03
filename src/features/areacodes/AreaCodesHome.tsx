@@ -17,6 +17,7 @@ import {
   parseNoteImport,
   roundCount,
   ROUND_SIZES,
+  PRACTICE_POOLS,
   type RoundSize,
   summarizeImport,
   type NoteImport,
@@ -33,27 +34,25 @@ import { AreaCard, DigitLegend } from './AreaParts';
 import './areacodes.css';
 
 const NO_ITEMS = {};
-const ROUND_KEY = 'sylareads.areacodes.round';
-
-/** Chosen review round size, remembered in this browser. */
-function useRoundSize(): [RoundSize, (s: RoundSize) => void] {
-  const [size, setSize] = useState<RoundSize>(() => {
+/** A choice remembered in this browser (round size, practice pool). */
+function usePref<T extends string>(key: string, options: readonly T[], fallback: T): [T, (v: T) => void] {
+  const [value, setValue] = useState<T>(() => {
     try {
-      const v = localStorage.getItem(ROUND_KEY);
-      return (ROUND_SIZES as readonly string[]).includes(v ?? '') ? (v as RoundSize) : '20';
+      const v = localStorage.getItem(key);
+      return (options as readonly string[]).includes(v ?? '') ? (v as T) : fallback;
     } catch {
-      return '20';
+      return fallback;
     }
   });
-  const set = (s: RoundSize) => {
-    setSize(s);
+  const set = (v: T) => {
+    setValue(v);
     try {
-      localStorage.setItem(ROUND_KEY, s);
+      localStorage.setItem(key, v);
     } catch {
       /* storage unavailable: keep it for this visit */
     }
   };
-  return [size, set];
+  return [value, set];
 }
 
 /** Course page of „Vorwahlen“: progress, digit letters, import, lessons and all codes. */
@@ -70,8 +69,10 @@ export default function AreaCodesHome() {
   const started = areaStarted(items);
   const due = areaDue(items);
   const total = AREA_CODES.length;
-  const [round, setRound] = useRoundSize();
-  const practicePath = `/areacodes/practice?n=${round}`;
+  const [round, setRound] = usePref<RoundSize>('sylareads.areacodes.round', ROUND_SIZES, '20');
+  const [pool, setPool] = usePref<(typeof PRACTICE_POOLS)[number]>('sylareads.areacodes.pool', PRACTICE_POOLS, 'learned');
+  const poolSize = pool === 'all' ? total : started;
+  const practiceCount = Math.min(roundCount(round, poolSize), poolSize);
 
   return (
     <div className="app-shell">
@@ -88,19 +89,9 @@ export default function AreaCodesHome() {
             {t('ac.known', { n: known, total })} · {t('ac.started', { n: started })}
             {due > 0 && <> · <strong className="accent">{t('ac.due', { n: due })}</strong></>}
           </p>
-          {started > 0 && (
-            <div className="ltoggle" role="radiogroup" aria-label={t('ac.round')}>
-              <span className="ltoggle-label">{t('ac.round')}</span>
-              {ROUND_SIZES.map((o) => (
-                <button key={o} type="button" role="radio" aria-checked={round === o} className={`ltoggle-btn${round === o ? ' is-on' : ''}`} onClick={() => setRound(o)}>
-                  {o === 'all' ? t('ac.roundAll') : o}
-                </button>
-              ))}
-            </div>
-          )}
           <div className="actions">
             {due > 0 && (
-              <Button variant="primary" onClick={() => navigate(practicePath)}>
+              <Button variant="primary" onClick={() => navigate(`/areacodes/practice?n=${round}&pool=due`)}>
                 {t('ac.review')} ({Math.min(roundCount(round, due), due)})
               </Button>
             )}
@@ -109,11 +100,32 @@ export default function AreaCodesHome() {
                 {started ? t('home.continue') : t('ac.startHere')}
               </Button>
             )}
-            {due === 0 && (
-              <Button variant={next ? 'secondary' : 'primary'} disabled={started === 0} onClick={() => navigate(practicePath)}>
-                {t('home.practice')}
-              </Button>
-            )}
+          </div>
+        </Card>
+
+        <Card className="ac-practice">
+          <h2 className="card-label">{t('home.practice')}</h2>
+          <div className="ltoggle" role="radiogroup" aria-label={t('ac.pool')}>
+            <span className="ltoggle-label">{t('ac.pool')}</span>
+            {PRACTICE_POOLS.map((o) => (
+              <button key={o} type="button" role="radio" aria-checked={pool === o} className={`ltoggle-btn${pool === o ? ' is-on' : ''}`} onClick={() => setPool(o)}>
+                {o === 'all' ? t('ac.poolAll', { n: total }) : t('ac.poolLearned', { n: started })}
+              </button>
+            ))}
+          </div>
+          <div className="ltoggle" role="radiogroup" aria-label={t('ac.round')}>
+            <span className="ltoggle-label">{t('ac.round')}</span>
+            {ROUND_SIZES.map((o) => (
+              <button key={o} type="button" role="radio" aria-checked={round === o} className={`ltoggle-btn${round === o ? ' is-on' : ''}`} onClick={() => setRound(o)}>
+                {o === 'all' ? t('ac.roundAll') : o}
+              </button>
+            ))}
+          </div>
+          {pool === 'all' && <p className="muted small">{t('ac.poolAllHint')}</p>}
+          <div className="actions">
+            <Button variant={due > 0 || next ? 'secondary' : 'primary'} disabled={pool === 'learned' && started === 0} onClick={() => navigate(`/areacodes/practice?n=${round}&pool=${pool}`)}>
+              {poolSize > 0 ? t('ac.practiceGo', { n: practiceCount }) : t('home.practice')}
+            </Button>
           </div>
         </Card>
 
