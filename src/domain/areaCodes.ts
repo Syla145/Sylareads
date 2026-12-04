@@ -399,11 +399,16 @@ export const inLand = (code: string, land: Land) => land === 'all' || countryOf(
 /** Which tasks a practice round uses: typing and map mixed, only typing, only the map. */
 export const TASK_MODES = ['mixed', 'type', 'map'] as const;
 export type TaskMode = (typeof TASK_MODES)[number];
-const kindsFor = (id: string, mode: TaskMode): GradedAreaTask['kind'][] => {
+/** Direction of the questions: both, code → place (typed or on the map), place/area → code. */
+export const DIRECTIONS = ['both', 'toPlace', 'toCode'] as const;
+export type Direction = (typeof DIRECTIONS)[number];
+const FORWARD = new Set<GradedAreaTask['kind']>(['toPlace', 'onMap']);
+const inDirection = (k: GradedAreaTask['kind'], dir: Direction) => dir === 'both' || (dir === 'toPlace') === FORWARD.has(k);
+
+const kindsFor = (id: string, mode: TaskMode, dir: Direction = 'both'): GradedAreaTask['kind'][] => {
   const map = hasMap(codeOf(id));
-  if (mode === 'type' || !map) return ['toPlace', 'toCode'];
-  if (mode === 'map') return ['onMap', 'fromMap'];
-  return ['toPlace', 'toCode', 'onMap', 'fromMap'];
+  const kinds: GradedAreaTask['kind'][] = mode === 'type' || !map ? ['toPlace', 'toCode'] : mode === 'map' ? ['onMap', 'fromMap'] : ['toPlace', 'toCode', 'onMap', 'fromMap'];
+  return kinds.filter((k) => inDirection(k, dir));
 };
 
 /**
@@ -411,13 +416,21 @@ const kindsFor = (id: string, mode: TaskMode): GradedAreaTask['kind'][] => {
  * at once; then a mixed block with both directions per code and, for USA and
  * Canada, "where is it on the map?".
  */
-export function buildAreaLesson(lesson: AreaLesson, items: Items, rng: Rng): AreaTask[] {
+export function buildAreaLesson(lesson: AreaLesson, items: Items, rng: Rng, dir: Direction = 'both'): AreaTask[] {
   const head: AreaTask[] = [];
+  const first = dir === 'toCode' ? toCode : toPlace;
   for (const id of lesson.ids) {
     if ((items[id]?.box ?? 0) === 0 && items[id]?.intro == null) head.push({ key: taskKey('aci'), kind: 'intro', itemId: id });
-    head.push(toPlace(id));
+    head.push(first(id));
   }
-  return [...head, ...spread(shuffle(lesson.ids.flatMap((id) => [toPlace(id), toCode(id), ...(hasMap(codeOf(id)) ? [onMap(id)] : [])]), rng))];
+  // block: both directions typed and "where is it?" on the map; one direction: typed and its map task
+  const block = (id: string): GradedAreaTask[] => {
+    const map = hasMap(codeOf(id));
+    if (dir === 'toPlace') return [toPlace(id), ...(map ? [onMap(id)] : [])];
+    if (dir === 'toCode') return [toCode(id), ...(map ? [fromMap(id)] : [])];
+    return [toPlace(id), toCode(id), ...(map ? [onMap(id)] : [])];
+  };
+  return [...head, ...spread(shuffle(lesson.ids.flatMap(block), rng))];
 }
 
 /** Avoids the same code twice in a row where possible. */
@@ -439,7 +452,17 @@ export const learnedAreaIds = (items: Items) => AREA_CODES.filter((a) => (items[
  * `everything` takes all codes, also those never learned (due ones still first);
  * `land` limits the round to the USA or Canada.
  */
-export function buildAreaPractice(items: Items, count: number, rng: Rng, today = dayKey(), only?: string[], everything = false, mode: TaskMode = 'mixed', land: Land = 'all'): GradedAreaTask[] {
+export function buildAreaPractice(
+  items: Items,
+  count: number,
+  rng: Rng,
+  today = dayKey(),
+  only?: string[],
+  everything = false,
+  mode: TaskMode = 'mixed',
+  land: Land = 'all',
+  dir: Direction = 'both',
+): GradedAreaTask[] {
   const base = only?.length ? only.filter((id) => AREA_BY_ID.has(id)) : everything ? AREA_CODES.map((a) => a.id) : learnedAreaIds(items);
   // "only the map": codes without a map (Caribbean) stay out
   const pool = base.filter((id) => (mode !== 'map' || hasMap(codeOf(id))) && (only?.length || inLand(codeOf(id), land)));
@@ -450,7 +473,7 @@ export function buildAreaPractice(items: Items, count: number, rng: Rng, today =
   while (chosen.length < count) chosen.push(...ranked.slice(0, Math.min(ranked.length, count - chosen.length)));
   return spread(
     shuffle(chosen, rng).map((id) => {
-      const kinds = kindsFor(id, mode);
+      const kinds = kindsFor(id, mode, dir);
       return MAKE[kinds[Math.floor(rng() * kinds.length)]](id);
     }),
   );

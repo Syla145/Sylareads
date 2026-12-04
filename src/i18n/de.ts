@@ -813,4 +813,9 @@ export const de: Record<MessageKey, string> = {
   'ac.fullscreen': 'Vollbild',
   'ac.fullscreenClose': 'Vollbild schließen',
   'ac.spelling': 'Kleiner Tippfehler, zählt trotzdem. Geschrieben wird: {place}',
+  'ac.dir': 'Richtung',
+  'ac.dirBoth': 'Beide',
+  'ac.dirToPlace': 'Vorwahl → Ort',
+  'ac.dirToCode': 'Ort → Vorwahl',
+  'ac.dirHint': 'Gilt auch für die Lektionen. Auf der Karte: „Vorwahl → Ort“ = Gebiet anklicken, „Ort → Vorwahl“ = Vorwahl zum markierten Gebiet.',
 };

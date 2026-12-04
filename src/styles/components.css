@@ -3353,6 +3353,17 @@ a.chip-streak::after {
   pointer-events: none;
 }
 
+.map-group-label.is-callout {
+  text-anchor: start;
+  fill-opacity: 0.75;
+}
+
+.map-callout {
+  stroke: var(--text-secondary);
+  stroke-opacity: 0.6;
+  pointer-events: none;
+}
+
 .map-point {
   pointer-events: none;
 }

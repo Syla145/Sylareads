@@ -14,6 +14,8 @@ import {
   exportNotesCsv,
   hasMap,
   TASK_MODES,
+  DIRECTIONS,
+  type Direction,
   inLand,
   LANDS,
   type Land,
@@ -40,29 +42,10 @@ import { NextGoals } from '../achievements/AchievementParts';
 import { SiteFooter } from '../legal/SiteFooter';
 import { AreaCard, DigitLegend } from './AreaParts';
 import { AreaMapView } from './AreaMap';
+import { DIR_KEY, usePref } from './prefs';
 import './areacodes.css';
 
 const NO_ITEMS = {};
-/** A choice remembered in this browser (round size, practice pool). */
-function usePref<T extends string>(key: string, options: readonly T[], fallback: T): [T, (v: T) => void] {
-  const [value, setValue] = useState<T>(() => {
-    try {
-      const v = localStorage.getItem(key);
-      return (options as readonly string[]).includes(v ?? '') ? (v as T) : fallback;
-    } catch {
-      return fallback;
-    }
-  });
-  const set = (v: T) => {
-    setValue(v);
-    try {
-      localStorage.setItem(key, v);
-    } catch {
-      /* storage unavailable: keep it for this visit */
-    }
-  };
-  return [value, set];
-}
 
 /** Course page of „Vorwahlen“: progress, digit letters, import, lessons and all codes. */
 export default function AreaCodesHome() {
@@ -82,11 +65,12 @@ export default function AreaCodesHome() {
   const [pool, setPool] = usePref<(typeof PRACTICE_POOLS)[number]>('sylareads.areacodes.pool', PRACTICE_POOLS, 'learned');
   const [mode, setMode] = usePref<TaskMode>('sylareads.areacodes.mode', TASK_MODES, 'mixed');
   const [land, setLand] = usePref<Land>('sylareads.areacodes.land', LANDS, 'all');
+  const [dir, setDir] = usePref<Direction>(DIR_KEY, DIRECTIONS, 'both');
   const fits = (a: (typeof AREA_CODES)[number]) => (mode !== 'map' || hasMap(a.code)) && inLand(a.code, land);
   const poolSize = AREA_CODES.filter((a) => fits(a) && (pool === 'all' || (items[a.id]?.box ?? 0) >= 1)).length;
   const landCount = (l: Land, learned: boolean) => AREA_CODES.filter((a) => inLand(a.code, l) && (!learned || (items[a.id]?.box ?? 0) >= 1)).length;
   const dueHere = AREA_CODES.filter((a) => fits(a) && isDue(items[a.id], dayKey())).length;
-  const query = `n=${round}&mode=${mode}&land=${land}`;
+  const query = `n=${round}&mode=${mode}&land=${land}&dir=${dir}`;
   const [region, setRegion] = useState<string | null>(null);
   const practiceCount = Math.min(roundCount(round, poolSize), poolSize);
 
@@ -116,6 +100,14 @@ export default function AreaCodesHome() {
 
         <Card className="ac-practice">
           <h2 className="card-label">{t('home.practice')}</h2>
+          <div className="ltoggle" role="radiogroup" aria-label={t('ac.dir')}>
+            <span className="ltoggle-label">{t('ac.dir')}</span>
+            {DIRECTIONS.map((o) => (
+              <button key={o} type="button" role="radio" aria-checked={dir === o} className={`ltoggle-btn${dir === o ? ' is-on' : ''}`} onClick={() => setDir(o)}>
+                {o === 'both' ? t('ac.dirBoth') : o === 'toPlace' ? t('ac.dirToPlace') : t('ac.dirToCode')}
+              </button>
+            ))}
+          </div>
           <div className="ltoggle" role="radiogroup" aria-label={t('ac.land')}>
             <span className="ltoggle-label">{t('ac.land')}</span>
             {LANDS.map((o) => (
@@ -148,6 +140,7 @@ export default function AreaCodesHome() {
               </button>
             ))}
           </div>
+          {dir !== 'both' && <p className="muted small">{t('ac.dirHint')}</p>}
           {pool === 'all' && <p className="muted small">{t('ac.poolAllHint')}</p>}
           {mode === 'map' && <p className="muted small">{t('ac.modeMapHint')}</p>}
           <div className="actions">

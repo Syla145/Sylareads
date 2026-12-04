@@ -811,6 +811,11 @@ export const en = {
   'ac.fullscreen': 'Full screen',
   'ac.fullscreenClose': 'Close full screen',
   'ac.spelling': 'Small typo, still counts. It is spelled: {place}',
+  'ac.dir': 'Direction',
+  'ac.dirBoth': 'Both',
+  'ac.dirToPlace': 'Code → place',
+  'ac.dirToCode': 'Place → code',
+  'ac.dirHint': 'Applies to the lessons too. On the map: “code → place” = click the area, “place → code” = code for the marked area.',
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -18,6 +18,8 @@ import {
   regionsOf,
   type GradedAreaTask,
   TASK_MODES,
+  DIRECTIONS,
+  type Direction,
   hasMap,
   inLand,
   LANDS,
@@ -46,6 +48,7 @@ import { ToneIcon } from '../session/FeedbackPanel';
 import { useSheetSpace } from '../session/useSheetSpace';
 import { AreaCard, CodeWithLetters, MnemonicEditor, SamePlace } from './AreaParts';
 import { AreaMapView, loadAreaMap } from './AreaMap';
+import { DIR_KEY, readPref } from './prefs';
 import type { Mark } from '../map/MapView';
 
 const PROMPT: Record<GradedAreaTask['kind'], 'ac.askPlace' | 'ac.askCode' | 'ac.askOnMap' | 'ac.askFromMap'> = {
@@ -87,7 +90,9 @@ function AreaSession() {
   const setup = useMemo(() => {
     const items = before.courses[AREA_COURSE_ID]?.items ?? {};
     const lesson = lessonId ? AREA_LESSONS.find((l) => l.id === lessonId) : undefined;
-    if (lesson) return { lesson, tasks: buildAreaLesson(lesson, items, Math.random) };
+    // direction: from the link, else the choice on the course page (lessons too)
+    const dir = (DIRECTIONS as readonly string[]).includes(params.get('dir') ?? '') ? (params.get('dir') as Direction) : readPref(DIR_KEY, DIRECTIONS, 'both');
+    if (lesson) return { lesson, tasks: buildAreaLesson(lesson, items, Math.random, dir) };
     const ids = (params.get('ids') ?? '').split(',').filter(Boolean);
     // pool: due (review), learned or all codes
     const pool = params.get('pool') ?? 'due';
@@ -97,7 +102,7 @@ function AreaSession() {
     const fits = (a: (typeof AREA_CODES)[number]) => inLand(a.code, land) && (mode !== 'map' || hasMap(a.code));
     const available = AREA_CODES.filter((a) => fits(a) && (pool === 'all' || (pool === 'learned' ? (items[a.id]?.box ?? 0) >= 1 : isDue(items[a.id], today)))).length;
     const count = ids.length ? Math.min(20, Math.max(8, ids.length * 2)) : roundCount(params.get('n'), available);
-    return { lesson: undefined, tasks: buildAreaPractice(items, count, Math.random, today, ids, pool === 'all', mode, land) };
+    return { lesson: undefined, tasks: buildAreaPractice(items, count, Math.random, today, ids, pool === 'all', mode, land, dir) };
     // built once per session
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

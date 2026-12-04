@@ -212,6 +212,41 @@ export function MapView({ index, label, marks = {}, labels = 'none', hideLabels,
   const { shownLabels, shownGroups, shownPoints } = useMemo(() => {
     const placed: { x0: number; y0: number; x1: number; y1: number }[] = [];
     const hits = (r: { x0: number; y0: number; x1: number; y1: number }) => placed.some((p) => r.x0 < p.x1 && r.x1 > p.x0 && r.y0 < p.y1 && r.y1 > p.y0);
+    // Group labels (states) first: they are few and orient the map. A label that does not fit
+    // inside its group goes to its callout position (with a line), if it has one.
+    const groups: { id: string; text: string; x: number; y: number; from?: [number, number] }[] = [];
+    if (groupLabel) {
+      const order = [...map.groups].sort((a, b) => {
+        const ba = groupBoxes.get(a.id);
+        const bb = groupBoxes.get(b.id);
+        return (bb ? (bb[2] - bb[0]) * (bb[3] - bb[1]) : 0) - (ba ? (ba[2] - ba[0]) * (ba[3] - ba[1]) : 0);
+      });
+      for (const g of order) {
+        const text = groupLabel(g.id);
+        const box = groupBoxes.get(g.id);
+        if (!text || !box) continue;
+        const textPx = text.length * 9.5 + 4;
+        const fits = (box[2] - box[0]) / unitsPerPx >= textPx * 1.05 && (box[3] - box[1]) / unitsPerPx >= 14;
+        if (fits) {
+          const cx = g.label[0] / unitsPerPx;
+          const cy = g.label[1] / unitsPerPx;
+          const r = { x0: cx - textPx / 2 - 2, y0: cy - 10, x1: cx + textPx / 2 + 2, y1: cy + 10 };
+          if (!hits(r)) {
+            placed.push(r);
+            groups.push({ id: g.id, text, x: g.label[0], y: g.label[1] });
+            continue;
+          }
+        }
+        if (g.callout) {
+          const cx = g.callout[0] / unitsPerPx;
+          const cy = g.callout[1] / unitsPerPx;
+          const r = { x0: cx - 2, y0: cy - 9, x1: cx + textPx + 2, y1: cy + 9 };
+          if (hits(r)) continue;
+          placed.push(r);
+          groups.push({ id: g.id, text, x: g.callout[0], y: g.callout[1], from: [g.label[0], g.label[1]] });
+        }
+      }
+    }
     const out: { s: MapShape; text: string }[] = [];
     if (labels !== 'none') {
       const cands = map.shapes
@@ -232,22 +267,6 @@ export function MapView({ index, label, marks = {}, labels = 'none', hideLabels,
         if (!c.marked && hits(r)) continue;
         placed.push(r);
         out.push({ s: c.s, text: c.text });
-      }
-    }
-    const groups: { id: string; text: string; x: number; y: number }[] = [];
-    if (groupLabel) {
-      for (const g of map.groups) {
-        const text = groupLabel(g.id);
-        const box = groupBoxes.get(g.id);
-        if (!text || !box) continue;
-        const textPx = text.length * 11.5 + 6;
-        if ((box[2] - box[0]) / unitsPerPx < textPx * 1.3) continue;
-        const cx = g.label[0] / unitsPerPx;
-        const cy = g.label[1] / unitsPerPx;
-        const r = { x0: cx - textPx / 2 - 3, y0: cy - 12, x1: cx + textPx / 2 + 3, y1: cy + 12 };
-        if (hits(r)) continue;
-        placed.push(r);
-        groups.push({ id: g.id, text, x: g.label[0], y: g.label[1] });
       }
     }
     const pts: { p: MapPoint; label: boolean }[] = [];
@@ -338,9 +357,12 @@ export function MapView({ index, label, marks = {}, labels = 'none', hideLabels,
           </text>
         ))}
         {shownGroups.map((g) => (
-          <text key={`g-${g.id}`} x={g.x} y={g.y} className="map-group-label" fontSize={fontUnits * 1.4} strokeWidth={stroke(3)}>
-            {g.text}
-          </text>
+          <g key={`g-${g.id}`}>
+            {g.from && <line x1={g.from[0]} y1={g.from[1]} x2={g.x - stroke(3)} y2={g.y} className="map-callout" strokeWidth={stroke(1)} />}
+            <text x={g.x} y={g.y} className={`map-group-label${g.from ? ' is-callout' : ''}`} fontSize={fontUnits * 1.15} strokeWidth={stroke(3)}>
+              {g.text}
+            </text>
+          </g>
         ))}
         {shownPoints.map(({ p, label: withLabel }) => (
           <g key={`p-${p.id}`} className="map-point">

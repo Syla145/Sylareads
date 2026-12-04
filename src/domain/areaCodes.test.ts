@@ -325,6 +325,18 @@ describe('Vorwahlen: Karte', () => {
     expect(s.near).toBeNull();
   });
 
+  it('direction: only "code → place" (typed and on the map) or only "place → code"', () => {
+    const fwd = buildAreaPractice({}, 60, seededRng(10), '2026-12-02', undefined, true, 'mixed', 'all', 'toPlace');
+    expect(new Set(fwd.map((t) => t.kind))).toEqual(new Set(['toPlace', 'onMap']));
+    const back = buildAreaPractice({}, 60, seededRng(11), '2026-12-02', undefined, true, 'mixed', 'all', 'toCode');
+    expect(new Set(back.map((t) => t.kind))).toEqual(new Set(['toCode', 'fromMap']));
+    const typed = buildAreaPractice({}, 30, seededRng(12), '2026-12-02', undefined, true, 'type', 'all', 'toCode');
+    expect(typed.every((t) => t.kind === 'toCode')).toBe(true);
+    const lesson = buildAreaLesson(AREA_LESSONS[0], {}, seededRng(13), 'toCode').filter((t) => t.kind !== 'intro');
+    expect(new Set(lesson.map((t) => t.kind))).toEqual(new Set(['toCode', 'fromMap']));
+    expect(buildAreaLesson(AREA_LESSONS[0], {}, seededRng(13), 'toPlace').some((t) => t.kind === 'toCode' || t.kind === 'fromMap')).toBe(false);
+  });
+
   it('USA or Canada only', () => {
     expect([countryOf('212'), countryOf('416'), countryOf('867'), countryOf('902'), countryOf('787'), countryOf('907')]).toEqual(['us', 'ca', 'ca', 'ca', 'other', 'us']);
     const ca = buildAreaPractice({}, 60, seededRng(9), '2026-12-02', undefined, true, 'mixed', 'ca');
