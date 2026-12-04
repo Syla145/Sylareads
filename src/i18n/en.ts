@@ -816,6 +816,17 @@ export const en = {
   'ac.dirToPlace': 'Code → place',
   'ac.dirToCode': 'Place → code',
   'ac.dirHint': 'Applies to the lessons too. On the map: “code → place” = click the area, “place → code” = code for the marked area.',
+  'ac.dirBothLong': 'Both directions',
+  'ac.landAllLong': 'All countries',
+  'ac.poolAllShort': 'All codes',
+  'ac.poolLearnedShort': 'Learned only',
+  'ac.settingsEdit': 'Adjust ▾',
+  'ac.settingsDone': 'Done ▴',
+  'ac.tabPath': 'Learning path',
+  'ac.blockCount': '{d} of {l}',
+  'ac.newInLesson': 'new: {codes}',
+  'ac.mnemonicsSub': 'Digit letters · import · backup',
+  'ac.mnemonics': 'Mnemonics',
 } as const;
 
 export type MessageKey = keyof typeof en;

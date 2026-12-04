@@ -433,3 +433,164 @@
   font-weight: 600;
   font-size: 0.9375rem;
 }
+
+/* ---------- Course page layout: summary, tabs, Merksprüche ---------- */
+.ac-summary {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.ac-main-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--s-2);
+}
+
+.ac-settings-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--s-2) var(--s-3);
+  text-align: left;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  background: var(--surface-2);
+  border-radius: var(--r-md);
+}
+
+.ac-settings-line strong {
+  color: var(--accent);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ac-settings {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.ac-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 4px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+
+.ac-tab {
+  min-height: 40px;
+  padding: var(--s-2) var(--s-1);
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  color: var(--text-secondary);
+}
+
+.ac-tab.is-on {
+  color: var(--text-primary);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.ac-panel {
+  display: grid;
+  gap: var(--s-4);
+}
+
+.ac-block-closed {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+}
+
+.ac-block-closed > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: 52px;
+  padding: var(--s-3) var(--s-4);
+  color: var(--text-secondary);
+  cursor: pointer;
+  list-style: none;
+}
+
+.ac-block-closed > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ac-block-closed > summary strong {
+  color: var(--text-primary);
+}
+
+.ac-block-closed[open] > summary {
+  border-bottom: 1px solid var(--border);
+}
+
+.ac-block-closed > :not(summary) {
+  padding: var(--s-3);
+}
+
+.ac-all {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.ac-all .ac-search {
+  margin: 0;
+  max-width: none;
+}
+
+.ac-hundreds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.ac-hundreds .toggle {
+  min-height: 36px;
+  padding: 0 var(--s-3);
+  font-size: 0.875rem;
+}
+
+.ac-import-summary > span {
+  display: grid;
+  gap: 2px;
+}
+
+.ac-import-sub {
+  font-weight: 400;
+}
+
+.ac-block-closed .way-milestone-chevron {
+  border-color: var(--text-secondary);
+}
+
+.ac-block-closed[open] .way-milestone-chevron {
+  transform: rotate(-135deg) translateY(-1px);
+}
+
+.ac-import > .ac-import-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  list-style: none;
+}
+
+.ac-import > .ac-import-summary::-webkit-details-marker {
+  display: none;
+}
+
+.ac-import .way-milestone-chevron {
+  border-color: var(--text-secondary);
+}
+
+.ac-import[open] .way-milestone-chevron {
+  transform: rotate(-135deg) translateY(-1px);
+}

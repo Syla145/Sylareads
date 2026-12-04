@@ -133,6 +133,7 @@ export function AreaMapView({ marks, onPick, focus, minFrame = 0.05, context = '
   const lang = useLang();
   const groupLabel = useCallback((id: string) => GROUP_NAMES[id]?.[lang] ?? id.slice(4), [lang]);
   const mini = context === 'mini';
+  const narrow = typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 640px)').matches;
   if (!data) return <div className={`ac-map-loading ${className}`} aria-busy="true" aria-label={t('ac.mapLoading')} />;
 
   const view = (inFull: boolean) => (
@@ -157,6 +158,8 @@ export function AreaMapView({ marks, onPick, focus, minFrame = 0.05, context = '
       nameAreas={nameAreas}
       groupLabel={layers.states ? groupLabel : undefined}
       points={layers.cities ? data.cities : undefined}
+      // small screens, exploring: cities only once zoomed in, so the overview stays readable
+      pointsMinZoom={context === 'explore' && narrow ? 2.5 : 1}
       controls={
         !mini &&
         !inFull && (

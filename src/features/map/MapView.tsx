@@ -32,6 +32,8 @@ interface Props {
   points?: MapPoint[];
   /** Extra buttons next to + / − (e.g. full screen). */
   controls?: ReactNode;
+  /** Points appear only from this zoom on (small screens: less clutter in the overview). */
+  pointsMinZoom?: number;
 }
 
 export interface MapPoint {
@@ -52,7 +54,7 @@ const CLICK_SLOP = 6;
  * parent group (division); borders of groups are drawn stronger. Labels follow
  * the chosen script and only appear where they fit at the current zoom.
  */
-export function MapView({ index, label, marks = {}, labels = 'none', hideLabels, onPick, zoomable = false, focus, minFrame = 0.38, className = '', nameAreas = false, maxZoom = 10, groupLabel, points, controls }: Props) {
+export function MapView({ index, label, marks = {}, labels = 'none', hideLabels, onPick, zoomable = false, focus, minFrame = 0.38, className = '', nameAreas = false, maxZoom = 10, groupLabel, points, controls, pointsMinZoom = 1 }: Props) {
   const map = index.map!;
   const full: Box = useMemo(() => ({ x: 0, y: 0, w: map.width, h: map.height }), [map]);
   const initial = useMemo(() => frameFor(map.width, map.height, full, (focus ?? []).map((id) => index.mapShapes.get(id)).filter(Boolean) as MapShape[], minFrame), [focus, full, index, map, minFrame]);
@@ -270,7 +272,7 @@ export function MapView({ index, label, marks = {}, labels = 'none', hideLabels,
       }
     }
     const pts: { p: MapPoint; label: boolean }[] = [];
-    if (points) {
+    if (points && zoom >= pointsMinZoom) {
       for (const pt of [...points].sort((a, b) => b.rank - a.rank)) {
         const cx = pt.x / unitsPerPx;
         const cy = pt.y / unitsPerPx;
@@ -282,7 +284,7 @@ export function MapView({ index, label, marks = {}, labels = 'none', hideLabels,
       }
     }
     return { shownLabels: out, shownGroups: groups, shownPoints: pts };
-  }, [groupBoxes, groupLabel, hideLabels, index, labels, map, marks, points, unitsPerPx]);
+  }, [groupBoxes, groupLabel, hideLabels, index, labels, map, marks, points, pointsMinZoom, unitsPerPx, zoom]);
 
   const areaName = (s: MapShape, i: number) => {
     if (!nameAreas) return `${label} ${i + 1}`;

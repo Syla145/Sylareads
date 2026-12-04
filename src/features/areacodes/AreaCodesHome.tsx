@@ -32,6 +32,7 @@ import {
   type NoteImport,
 } from '../../domain/areaCodes';
 import { isDue, masteryState } from '../../domain/srs';
+import type { CourseProgress } from '../../domain/progress';
 import { dayKey } from '../../domain/dates';
 import { useT } from '../../i18n';
 import { useProgress } from '../../store/progressStore';
@@ -46,8 +47,112 @@ import { DIR_KEY, usePref } from './prefs';
 import './areacodes.css';
 
 const NO_ITEMS = {};
+const TABS = ['path', 'map', 'all'] as const;
+type Tab = (typeof TABS)[number];
 
-/** Course page of „Vorwahlen“: progress, digit letters, import, lessons and all codes. */
+/** A row of choices (radio buttons) for the practice settings. */
+function Toggle<T extends string>({ label, value, options, onChange, text }: { label: string; value: T; options: readonly T[]; onChange: (v: T) => void; text: (o: T) => string }) {
+  return (
+    <div className="ltoggle" role="radiogroup" aria-label={label}>
+      <span className="ltoggle-label">{label}</span>
+      {options.map((o) => (
+        <button key={o} type="button" role="radio" aria-checked={value === o} className={`ltoggle-btn${value === o ? ' is-on' : ''}`} onClick={() => onChange(o)}>
+          {text(o)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * 3: learning path by hundreds. Finished hundreds are milestones, the one with
+ * the next lesson is open, the others are one folded line each.
+ */
+function LessonPath({ cp, next }: { cp: CourseProgress | undefined; next: AreaLesson | undefined }) {
+  const t = useT();
+  const navigate = useNavigate();
+  return (
+    <section className="ac-lessons" aria-label={t('ac.lessons')}>
+      {AREA_BLOCKS.map((block, bi) => {
+        const doneCount = block.lessons.filter((l) => areaLessonDone(l, cp)).length;
+        const title = t('ac.block', { d: block.digit });
+        const way = (
+          <LessonWay
+            scrollToNext={false}
+            onOpen={(id) => navigate(`/areacodes/lesson/${id}`)}
+            stops={block.lessons.map((l: AreaLesson) => {
+              const rec = cp?.lessons[l.id];
+              const done = areaLessonDone(l, cp);
+              const fresh = l.ids.filter((id) => (cp?.items[id]?.box ?? 0) === 0).map((id) => AREA_BY_ID.get(id)!.code);
+              return {
+                id: l.id,
+                number: l.number,
+                title: t('ac.lessonTitle', { from: l.from, to: l.to }),
+                preview:
+                  !done && fresh.length > 0 && fresh.length < l.ids.length ? (
+                    <span className="tabular">{t('ac.newInLesson', { n: fresh.length, codes: fresh.join(', ') })}</span>
+                  ) : (
+                    <span className="tabular">{l.ids.slice(0, 5).map((id) => AREA_BY_ID.get(id)!.code).join(' ')} …</span>
+                  ),
+                done,
+                next: next?.id === l.id,
+                status: done ? (!rec || rec.placed ? t('learn.placed') : t('learn.best', { c: rec.bestCorrect, t: rec.bestTotal })) : undefined,
+              };
+            })}
+          />
+        );
+        if (doneCount === block.lessons.length) {
+          return (
+            <details key={block.digit} className="way-milestone">
+              <summary>
+                <span className="way-milestone-inner">
+                  <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+                    <path d="M5 21V3M5 4h12l-2.5 4 2.5 4H5" />
+                  </svg>
+                  <span className="way-milestone-text">
+                    <h3>{title}</h3>
+                    <span className="way-milestone-note">{t('learn.milestone', { n: block.lessons.length })}</span>
+                  </span>
+                  <span className="way-milestone-chevron" aria-hidden="true" />
+                </span>
+              </summary>
+              {way}
+            </details>
+          );
+        }
+        if (!next || !block.lessons.some((l) => l.id === next.id)) {
+          return (
+            <details key={block.digit} className="ac-block-closed">
+              <summary>
+                <span>
+                  <strong>{title}</strong> · {t('ac.blockCount', { d: doneCount, l: block.lessons.length })}
+                </span>
+                <span className="way-milestone-chevron" aria-hidden="true" />
+              </summary>
+              {way}
+            </details>
+          );
+        }
+        return (
+          <section key={block.digit} className="way-phase">
+            <div className="way-phase-head">
+              <div>
+                <div className="way-phase-kicker">{t('learn.section', { n: bi + 1, total: AREA_BLOCKS.length, d: doneCount, l: block.lessons.length })}</div>
+                <h3 className="way-phase-title">{title}</h3>
+              </div>
+            </div>
+            <div className="way-phase-bar" aria-hidden="true">
+              <span style={{ width: `${(doneCount / block.lessons.length) * 100}%` }} />
+            </div>
+            {way}
+          </section>
+        );
+      })}
+    </section>
+  );
+}
+
+/** Course page of „Vorwahlen“: progress and main buttons, then tabs (learning path, map, all codes), Merksprüche at the end. */
 export default function AreaCodesHome() {
   const t = useT();
   const navigate = useNavigate();
@@ -72,7 +177,22 @@ export default function AreaCodesHome() {
   const dueHere = AREA_CODES.filter((a) => fits(a) && isDue(items[a.id], dayKey())).length;
   const query = `n=${round}&mode=${mode}&land=${land}&dir=${dir}`;
   const [region, setRegion] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [tab, setTab] = usePref<Tab>('sylareads.areacodes.tab', TABS, 'path');
   const practiceCount = Math.min(roundCount(round, poolSize), poolSize);
+
+  const settingsLine = [
+    dir === 'both' ? t('ac.dirBothLong') : dir === 'toPlace' ? t('ac.dirToPlace') : t('ac.dirToCode'),
+    land === 'all' ? t('ac.landAllLong') : land === 'us' ? t('ac.landUs') : t('ac.landCa'),
+    pool === 'all' ? t('ac.poolAllShort') : t('ac.poolLearnedShort'),
+    round === 'all' ? t('ac.roundAll') : round,
+    mode === 'mixed' ? t('ac.modeMixed') : mode === 'type' ? t('ac.modeType') : t('ac.modeMap'),
+  ].join(' · ');
+  const practiceButton = (variant: 'primary' | 'secondary') => (
+    <Button variant={variant} disabled={poolSize === 0} onClick={() => navigate(`/areacodes/practice?${query}&pool=${pool}`)}>
+      {poolSize > 0 ? t('ac.practiceGo', { n: practiceCount }) : t('home.practice')}
+    </Button>
+  );
 
   return (
     <div className="app-shell">
@@ -83,156 +203,86 @@ export default function AreaCodesHome() {
           <p className="muted">{t('ac.subtitle')}</p>
         </header>
 
+        {/* 1: progress, the two main buttons, the practice settings folded into one line */}
         <Card className="ac-summary">
           <ProgressBar value={known / total} label={t('ac.known', { n: known, total })} />
           <p className="muted small">
-            {t('ac.known', { n: known, total })} · {t('ac.started', { n: started })}
-            {due > 0 && <> · <strong className="accent">{t('ac.due', { n: due })}</strong></>}
+            {t('ac.known', { n: known, total })}
+            {due > 0 && (
+              <>
+                {' · '}
+                <strong className="accent">{t('ac.due', { n: due })}</strong>
+              </>
+            )}
           </p>
-          <div className="actions">
+          <div className="ac-main-actions">
+            {dueHere > 0 ? (
+              <Button variant="primary" onClick={() => navigate(`/areacodes/practice?${query}&pool=due`)}>
+                {t('ac.review')} ({Math.min(roundCount(round, dueHere), dueHere)})
+              </Button>
+            ) : (
+              practiceButton(next ? 'secondary' : 'primary')
+            )}
             {next && (
-              <Button variant="primary" onClick={() => navigate(`/areacodes/lesson/${next.id}`)}>
+              <Button variant={dueHere > 0 ? 'secondary' : 'primary'} onClick={() => navigate(`/areacodes/lesson/${next.id}`)}>
                 {started ? t('home.continue') : t('ac.startHere')}
               </Button>
             )}
           </div>
-        </Card>
-
-        <Card className="ac-practice">
-          <h2 className="card-label">{t('home.practice')}</h2>
-          <div className="ltoggle" role="radiogroup" aria-label={t('ac.dir')}>
-            <span className="ltoggle-label">{t('ac.dir')}</span>
-            {DIRECTIONS.map((o) => (
-              <button key={o} type="button" role="radio" aria-checked={dir === o} className={`ltoggle-btn${dir === o ? ' is-on' : ''}`} onClick={() => setDir(o)}>
-                {o === 'both' ? t('ac.dirBoth') : o === 'toPlace' ? t('ac.dirToPlace') : t('ac.dirToCode')}
-              </button>
-            ))}
-          </div>
-          <div className="ltoggle" role="radiogroup" aria-label={t('ac.land')}>
-            <span className="ltoggle-label">{t('ac.land')}</span>
-            {LANDS.map((o) => (
-              <button key={o} type="button" role="radio" aria-checked={land === o} className={`ltoggle-btn${land === o ? ' is-on' : ''}`} onClick={() => setLand(o)}>
-                {o === 'all' ? t('ac.landAll') : o === 'us' ? t('ac.landUs') : t('ac.landCa')}
-              </button>
-            ))}
-          </div>
-          <div className="ltoggle" role="radiogroup" aria-label={t('ac.pool')}>
-            <span className="ltoggle-label">{t('ac.pool')}</span>
-            {PRACTICE_POOLS.map((o) => (
-              <button key={o} type="button" role="radio" aria-checked={pool === o} className={`ltoggle-btn${pool === o ? ' is-on' : ''}`} onClick={() => setPool(o)}>
-                {o === 'all' ? t('ac.poolAll', { n: landCount(land, false) }) : t('ac.poolLearned', { n: landCount(land, true) })}
-              </button>
-            ))}
-          </div>
-          <div className="ltoggle" role="radiogroup" aria-label={t('ac.round')}>
-            <span className="ltoggle-label">{t('ac.round')}</span>
-            {ROUND_SIZES.map((o) => (
-              <button key={o} type="button" role="radio" aria-checked={round === o} className={`ltoggle-btn${round === o ? ' is-on' : ''}`} onClick={() => setRound(o)}>
-                {o === 'all' ? t('ac.roundAll') : o}
-              </button>
-            ))}
-          </div>
-          <div className="ltoggle" role="radiogroup" aria-label={t('ac.mode')}>
-            <span className="ltoggle-label">{t('ac.mode')}</span>
-            {TASK_MODES.map((o) => (
-              <button key={o} type="button" role="radio" aria-checked={mode === o} className={`ltoggle-btn${mode === o ? ' is-on' : ''}`} onClick={() => setMode(o)}>
-                {o === 'mixed' ? t('ac.modeMixed') : o === 'type' ? t('ac.modeType') : t('ac.modeMap')}
-              </button>
-            ))}
-          </div>
-          {dir !== 'both' && <p className="muted small">{t('ac.dirHint')}</p>}
-          {pool === 'all' && <p className="muted small">{t('ac.poolAllHint')}</p>}
-          {mode === 'map' && <p className="muted small">{t('ac.modeMapHint')}</p>}
-          <div className="actions">
-            {dueHere > 0 && (
-              <Button variant="primary" onClick={() => navigate(`/areacodes/practice?${query}&pool=due`)}>
-                {t('ac.review')} ({Math.min(roundCount(round, dueHere), dueHere)})
-              </Button>
-            )}
-            <Button variant={dueHere > 0 ? 'secondary' : 'primary'} disabled={pool === 'learned' && started === 0} onClick={() => navigate(`/areacodes/practice?${query}&pool=${pool}`)}>
-              {poolSize > 0 ? t('ac.practiceGo', { n: practiceCount }) : t('home.practice')}
-            </Button>
-          </div>
-        </Card>
-
-        <Card className="ac-legend-card">
-          <h2 className="card-label">{t('ac.digits')}</h2>
-          <p className="muted small">{t('ac.digitsHint')}</p>
-          <DigitLegend />
-        </Card>
-
-        <Card className="ac-map-card">
-          <h2 className="card-label">{t('ac.map')}</h2>
-          <p className="muted small">{t('ac.mapHint')}</p>
-          <AreaMapView context="explore" onPick={setRegion} minFrame={1} nameAreas title={t('ac.map')} />
+          <button type="button" className="ac-settings-line" aria-expanded={settingsOpen} aria-controls="ac-settings" onClick={() => setSettingsOpen(!settingsOpen)}>
+            <span>{settingsLine}</span>
+            <strong>{settingsOpen ? t('ac.settingsDone') : t('ac.settingsEdit')}</strong>
+          </button>
+          {settingsOpen && (
+            <div id="ac-settings" className="ac-settings">
+              <Toggle label={t('ac.dir')} value={dir} options={DIRECTIONS} onChange={setDir} text={(o) => (o === 'both' ? t('ac.dirBoth') : o === 'toPlace' ? t('ac.dirToPlace') : t('ac.dirToCode'))} />
+              <Toggle label={t('ac.land')} value={land} options={LANDS} onChange={setLand} text={(o) => (o === 'all' ? t('ac.landAll') : o === 'us' ? t('ac.landUs') : t('ac.landCa'))} />
+              <Toggle
+                label={t('ac.pool')}
+                value={pool}
+                options={PRACTICE_POOLS}
+                onChange={setPool}
+                text={(o) => (o === 'all' ? t('ac.poolAll', { n: landCount(land, false) }) : t('ac.poolLearned', { n: landCount(land, true) }))}
+              />
+              <Toggle label={t('ac.round')} value={round} options={ROUND_SIZES} onChange={setRound} text={(o) => (o === 'all' ? t('ac.roundAll') : o)} />
+              <Toggle label={t('ac.mode')} value={mode} options={TASK_MODES} onChange={setMode} text={(o) => (o === 'mixed' ? t('ac.modeMixed') : o === 'type' ? t('ac.modeType') : t('ac.modeMap'))} />
+              {dir !== 'both' && <p className="muted small">{t('ac.dirHint')}</p>}
+              {pool === 'all' && <p className="muted small">{t('ac.poolAllHint')}</p>}
+              {mode === 'map' && <p className="muted small">{t('ac.modeMapHint')}</p>}
+              {dueHere > 0 && <div className="actions">{practiceButton('secondary')}</div>}
+            </div>
+          )}
         </Card>
 
         <MostWrong onOpen={setOpen} />
-        <ImportCard defaultOpen={!cp?.notes || !Object.values(cp.notes).some((n) => n.t)} />
-        <NextGoals courseId={AREA_COURSE_ID} index={null} />
 
-        <section className="ac-lessons">
-          <h2 className="section-label">{t('ac.lessons')}</h2>
-          {AREA_BLOCKS.map((block, bi) => {
-            const doneCount = block.lessons.filter((l) => areaLessonDone(l, cp)).length;
-            const title = t('ac.block', { d: block.digit });
-            const way = (
-              <LessonWay
-                scrollToNext={false}
-                onOpen={(id) => navigate(`/areacodes/lesson/${id}`)}
-                stops={block.lessons.map((l: AreaLesson) => {
-                  const rec = cp?.lessons[l.id];
-                  const done = areaLessonDone(l, cp);
-                  return {
-                    id: l.id,
-                    number: l.number,
-                    title: t('ac.lessonTitle', { from: l.from, to: l.to }),
-                    preview: <span className="tabular">{l.ids.slice(0, 5).map((id) => AREA_BY_ID.get(id)!.code).join(' ')} …</span>,
-                    done,
-                    next: next?.id === l.id,
-                    status: done ? (!rec || rec.placed ? t('learn.placed') : t('learn.best', { c: rec.bestCorrect, t: rec.bestTotal })) : undefined,
-                  };
-                })}
-              />
-            );
-            // Finished blocks fold into a milestone sign, so the recommended lesson is close to the top.
-            if (doneCount === block.lessons.length) {
-              return (
-                <details key={block.digit} className="way-milestone">
-                  <summary>
-                    <span className="way-milestone-inner">
-                      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
-                        <path d="M5 21V3M5 4h12l-2.5 4 2.5 4H5" />
-                      </svg>
-                      <span className="way-milestone-text">
-                        <h3>{title}</h3>
-                        <span className="way-milestone-note">{t('learn.milestone', { n: block.lessons.length })}</span>
-                      </span>
-                      <span className="way-milestone-chevron" aria-hidden="true" />
-                    </span>
-                  </summary>
-                  {way}
-                </details>
-              );
-            }
-            return (
-              <section key={block.digit} className="way-phase">
-                <div className="way-phase-head">
-                  <div>
-                    <div className="way-phase-kicker">{t('learn.section', { n: bi + 1, total: AREA_BLOCKS.length, d: doneCount, l: block.lessons.length })}</div>
-                    <h3 className="way-phase-title">{title}</h3>
-                  </div>
-                </div>
-                <div className="way-phase-bar" aria-hidden="true">
-                  <span style={{ width: `${(doneCount / block.lessons.length) * 100}%` }} />
-                </div>
-                {way}
-              </section>
-            );
-          })}
-        </section>
+        {/* 2: one of learning path, map, all codes at a time */}
+        <div className="ac-tabs" role="tablist" aria-label={t('ac.title')}>
+          {TABS.map((k) => (
+            <button key={k} type="button" role="tab" id={`ac-tab-${k}`} aria-selected={tab === k} aria-controls={`ac-panel-${k}`} className={`ac-tab${tab === k ? ' is-on' : ''}`} onClick={() => setTab(k)}>
+              {k === 'path' ? t('ac.tabPath') : k === 'map' ? t('ac.map') : t('ac.all')}
+            </button>
+          ))}
+        </div>
 
-        <AllCodes onOpen={setOpen} />
+        <div role="tabpanel" id={`ac-panel-${tab}`} aria-labelledby={`ac-tab-${tab}`} className="ac-panel">
+          {tab === 'path' && (
+            <>
+              <LessonPath cp={cp} next={next} />
+              <NextGoals courseId={AREA_COURSE_ID} index={null} />
+            </>
+          )}
+          {tab === 'map' && (
+            <Card className="ac-map-card">
+              <p className="muted small">{t('ac.mapHint')}</p>
+              <AreaMapView context="explore" onPick={setRegion} minFrame={1} nameAreas title={t('ac.map')} />
+            </Card>
+          )}
+          {tab === 'all' && <AllCodes onOpen={setOpen} startDigit={next?.from[0] ?? '2'} />}
+        </div>
+
+        {/* 5: Merksprüche: digit letters, import, backup */}
+        <Mnemonics defaultOpen={!cp?.notes || !Object.values(cp.notes).some((n) => n.t)} />
       </main>
       <SiteFooter />
 
@@ -308,24 +358,34 @@ function MostWrong({ onOpen }: { onOpen: (id: string) => void }) {
   );
 }
 
-function AllCodes({ onOpen }: { onOpen: (id: string) => void }) {
+/** 4: all codes: search over everything, otherwise one hundred at a time. */
+function AllCodes({ onOpen, startDigit }: { onOpen: (id: string) => void; startDigit: string }) {
   const t = useT();
   const cp = useProgress((s) => s.root.courses[AREA_COURSE_ID]);
   const items = cp?.items ?? NO_ITEMS;
   const [query, setQuery] = useState('');
+  const [digit, setDigit] = useState(startDigit);
   const shown = useMemo(() => {
     const q = query.trim();
-    if (!q) return AREA_CODES;
+    if (!q) return AREA_CODES.filter((a) => a.code[0] === digit);
     const digits = q.replace(/\D/g, '');
     const n = normPlace(q);
     return AREA_CODES.filter((a) => (digits && /^\d+$/.test(q.replace(/\s/g, '')) ? a.code.startsWith(digits) : normPlace(a.place).includes(n)));
-  }, [query]);
+  }, [query, digit]);
   return (
-    <section>
-      <h2 className="section-label">{t('ac.all')}</h2>
+    <section className="card ac-all">
+      <input className="text-input ac-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('ac.search')} aria-label={t('ac.search')} />
+      {!query.trim() && (
+        <div className="ac-hundreds" role="radiogroup" aria-label={t('ac.all')}>
+          {AREA_BLOCKS.map((b) => (
+            <button key={b.digit} type="button" role="radio" aria-checked={digit === b.digit} className={`toggle${digit === b.digit ? ' is-on' : ''}`} onClick={() => setDigit(b.digit)}>
+              {b.digit}xx
+            </button>
+          ))}
+        </div>
+      )}
       <p className="muted small">{t('ac.allHint')}</p>
       <MasteryLegend />
-      <input className="text-input ac-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('ac.search')} aria-label={t('ac.search')} />
       {shown.length === 0 && <p className="muted">{t('ac.noMatch')}</p>}
       <div className="ac-grid">
         {shown.map((a) => (
@@ -346,8 +406,8 @@ function AllCodes({ onOpen }: { onOpen: (id: string) => void }) {
   );
 }
 
-/** Import of the player's own Merksprüche (and which codes they already know). */
-function ImportCard({ defaultOpen }: { defaultOpen: boolean }) {
+/** 5: digit letters, import and backup of the player's own Merksprüche (and which codes they already know). */
+function Mnemonics({ defaultOpen }: { defaultOpen: boolean }) {
   const t = useT();
   const root = useProgress((s) => s.root);
   const importAreaNotes = useProgress((s) => s.importAreaNotes);
@@ -384,7 +444,17 @@ function ImportCard({ defaultOpen }: { defaultOpen: boolean }) {
 
   return (
     <details className="card ac-import" open={startOpen}>
-      <summary className="ac-import-summary">{t('ac.import.title')}</summary>
+      <summary className="ac-import-summary">
+        <span>
+          {t('ac.mnemonics')}
+          <span className="muted small ac-import-sub">{t('ac.mnemonicsSub')}</span>
+        </span>
+        <span className="way-milestone-chevron" aria-hidden="true" />
+      </summary>
+      <h3 className="card-label">{t('ac.digits')}</h3>
+      <p className="muted small">{t('ac.digitsHint')}</p>
+      <DigitLegend />
+      <h3 className="card-label">{t('ac.import.title')}</h3>
       <p className="muted small">{t('ac.import.text')}</p>
       <div className="actions">
         <label className="btn btn-secondary ac-file">
